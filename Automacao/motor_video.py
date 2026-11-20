@@ -587,6 +587,32 @@ def main():
     render_video(args, project, manifest, global_cfg)
 
 
+def scene_sources(project, scene, index):
+    """Aceita arquivo (legado) ou arquivos (lista), sem alterar os demais campos."""
+    names = scene.get('arquivos')
+    if names is None:
+        names = [scene.get('arquivo')]
+    if not isinstance(names, list) or not names or any(not isinstance(n, str) or not n.strip() for n in names):
+        raise ValueError(f'Cena {index}: informe arquivo ou uma lista nao vazia em arquivos')
+    base = (project / '02_Cenas' / scene['pasta']).resolve()
+    sources = []
+    for name in names:
+        candidate = (base / name).resolve()
+        if not candidate.is_relative_to(base):
+            raise ValueError(f'Cena {index}: caminho de clipe fora da pasta da cena: {name}')
+        if not candidate.is_file():
+            raise FileNotFoundError(candidate)
+        sources.append(candidate)
+    return sources
+
+
+def clip_frame_counts(duration, fps, count):
+    """Distribui quadros entre clipes; evita cortes com segmentos de zero quadros."""
+    frames = max(count, round(duration * fps))
+    base, extra = divmod(frames, count)
+    return [base + (1 if i < extra else 0) for i in range(count)]
+
+
 def render_video(args, project, manifest, global_cfg, nome_teste=None):
     w, h = args.width, args.width * 16 // 9
     temp = project / '_temporarios' / nome_teste if nome_teste else project / '_temporarios'
@@ -606,9 +632,7 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
     completed_steps = 0
     show_progress(completed_steps, total_steps, 'Iniciando processamento')
     for index, scene in enumerate(manifest['cenas'], 1):
-        src = project / '02_Cenas' / scene['pasta'] / scene['arquivo']
-        if not src.is_file():
-            raise FileNotFoundError(src)
+        sources = scene_sources(project, scene, index)
         mode = scene.get('enquadramento', global_cfg['enquadramento_padrao'])
         if mode not in ('crop', 'blur', 'hybrid'):
             raise ValueError(f'Enquadramento invalido: {mode}')
@@ -653,10 +677,35 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
         show_progress(completed_steps, total_steps, f'Cena {index}: narracao pronta ({duration:.1f}s)')
         out = temp / f'cena_{index:02}.mp4'
         # Renderizar cenas no mesmo tempo do audio; o cache de voz e preservado.
-        run(['ffmpeg','-hide_banner','-loglevel','error','-y','-stream_loop','-1',
-             '-i',src,'-t',f'{duration:.4f}','-filter_complex',filter_graph,
-             '-map',video_label,'-an','-c:v','libx264','-preset','ultrafast','-crf','24',
-             '-r',fps,'-pix_fmt','yuv420p',out])
+        if len(sources) == 1:
+            # Caminho antigo preservado para os manifests do V001.
+            run(['ffmpeg','-hide_banner','-loglevel','error','-y','-stream_loop','-1',
+                 '-i',sources[0],'-t',f'{duration:.4f}','-filter_complex',filter_graph,
+                 '-map',video_label,'-an','-c:v','libx264','-preset','ultrafast','-crf','24',
+                 '-r',fps,'-pix_fmt','yuv420p',out])
+        else:
+            # Cada clipe recebe uma parcela dos quadros da cena. A duracao da
+            # narracao permanece intocada, assim como os timestamps das legendas.
+            counts = clip_frame_counts(duration, fps, len(sources))
+            segments = []
+            for clip_no, (source, frames) in enumerate(zip(sources, counts), 1):
+                segment = temp / f'cena_{index:02}_clipe_{clip_no:02}.mp4'
+                run(['ffmpeg','-hide_banner','-loglevel','error','-y',
+                     '-stream_loop','-1','-i',source,
+                     '-filter_complex',filter_graph, '-map',video_label,
+                     '-frames:v',str(frames),'-an','-c:v','libx264',
+                     '-preset','ultrafast','-crf','24','-r',fps,
+                     '-pix_fmt','yuv420p',segment])
+                segments.append(segment)
+            clip_list = temp / f'lista_clipes_{index:02}.txt'
+            clip_list.write_text(''.join(
+                "file '" + str(segment.resolve()).replace('\\', '/') + "'\n"
+                for segment in segments), encoding='utf-8')
+            run(['ffmpeg','-hide_banner','-loglevel','error','-y',
+                 '-f','concat','-safe','0','-i',clip_list,
+                 '-c','copy',out])
+            print(f'Cena {index}: {len(sources)} clipes distribuidos em '
+                  f'{sum(counts)} quadros ({fps} fps)', flush=True)
         outputs.append(out)
         completed_steps += 1
         show_progress(completed_steps, total_steps, f'Cena {index}: video pronto')

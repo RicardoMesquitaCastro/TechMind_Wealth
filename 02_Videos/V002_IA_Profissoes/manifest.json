@@ -1,0 +1,59 @@
+{
+  "projeto": "TechMind Wealth",
+  "video": "V002",
+  "uso": "Teste local; substituir os nomes de arquivos de mídia e verificar licenças antes de publicar",
+  "cenas": [
+    {
+      "pasta": "Cena_01_Abertura",
+      "arquivos": [
+  "clipe_01.mp4",
+  "clipe_02.mp4"
+],
+      "duracao_alvo": 9,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A inteligência artificial já está mudando a maneira como as pessoas trabalham.",
+        "en-US": "Artificial intelligence is already changing the way people work."
+      }
+    },
+    {
+      "pasta": "Cena_02_Aplicacoes",
+      "arquivos": [
+  "clipe_01.mp4",
+  "clipe_02.mp4"
+],
+      "duracao_alvo": 12,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "Empresas de diferentes setores utilizam essa tecnologia para analisar informações, automatizar processos e melhorar decisões.",
+        "en-US": "Companies across different industries use this technology to analyze information, automate processes, and improve decision-making."
+      }
+    },
+    {
+      "pasta": "Cena_03_Competencias",
+      "arquivos": [
+  "clipe_01.mp4",
+  "clipe_02.mp4"
+],
+      "duracao_alvo": 14,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "Mas essa transformação também exige novas habilidades dos profissionais. Quem aprende a utilizar ferramentas de inteligência artificial pode ampliar suas possibilidades de atuação.",
+        "en-US": "But this transformation also requires new skills from professionals. Those who learn to use artificial intelligence tools can expand their career opportunities."
+      }
+    },
+    {
+      "pasta": "Cena_04_Futuro_Trabalho",
+      "arquivos": [
+  "clipe_01.mp4",
+  "clipe_02.mp4"
+],
+      "duracao_alvo": 19,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "Ao mesmo tempo, atividades repetitivas passam por mudanças, enquanto novas funções e responsabilidades surgem no mercado. Por isso, desenvolver novas competências é cada vez mais importante. O futuro do trabalho também depende de como as pessoas aprendem a trabalhar com essas tecnologias.",
+        "en-US": "At the same time, repetitive tasks are changing while new roles and responsibilities emerge in the job market. That is why developing new skills is increasingly important. The future of work also depends on how people learn to work with these technologies."
+      }
+    }
+  ]
+}

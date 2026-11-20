@@ -32,14 +32,14 @@
     },
     "testes_narracao": {
       "stability_opcoes": [
+        0.35,
         0.5,
-        0.55,
-        0.58
+        0.65
       ],
       "frases": {
-        "mudanca": "E essa mudança já começou.",
-        "inteligencia_artificial": "A primeira é a inteligência artificial.",
-        "mercado_trabalho": "Três tecnologias estão transformando o mercado de trabalho."
+        "original": "E essa mudança já começou.",
+        "alternativa_1": "Essa transformação já começou.",
+        "alternativa_2": "O mercado de trabalho já começou a sentir essa transformação."
       }
     }
   },
@@ -62,5 +62,14 @@
     "ativado": true,
     "zoom_maximo": 1.025,
     "duracao_rampa_segundos": 8.0
+  },
+  "otimizacao_roteiro": {
+    "ativado": true,
+    "modo": "revisao",
+    "limite_palavras_frase": 23,
+    "aprovacao_obrigatoria": true,
+    "alterar_manifest_original": false,
+    "gerar_sugestoes_automaticas": true,
+    "maximo_sugestoes_por_cena": 12
   }
 }
