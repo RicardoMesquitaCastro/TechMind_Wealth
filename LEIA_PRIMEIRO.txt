@@ -1,0 +1,20 @@
+TECHMIND WEALTH - PACOTE COMPLETO V001
+
+1) EXTRAIA o ZIP na AREA DE TRABALHO (Desktop), e NAO dentro de V001.
+   A pasta raiz dentro do ZIP se chama TechMind_Wealth.
+   Se ela ja existir no Desktop, escolha MESCLAR as pastas; nao apague arquivos antigos.
+2) Abra Desktop\TechMind_Wealth.
+3) Clique duas vezes em EXECUTAR_V001.bat.
+4) Aguarde: a renderizacao 1080x1920 pode demorar varios minutos.
+5) Veja o MP4 em:
+   02_Videos\V001_3_Tecnologias_Trabalho\06_Exportacao_Final
+
+Se preferir PowerShell, entre na pasta Desktop\TechMind_Wealth e rode:
+  python .\Automacao\motor_video.py --video V001_3_Tecnologias_Trabalho
+
+O motor aceita enquadramento crop, blur ou hybrid em cada cena do manifest.json.
+A configuracao global fica em Automacao\config_global.json.
+Este pacote gera o TESTE VISUAL com 5 cenas e sem narracao, legendas,
+transicoes ou logo sobreposto. Esses recursos serao integrados posteriormente.
+NAO PUBLIQUE: clipes iStock necessitam licenca e a origem exata de um clipe
+Pexels ainda precisa ser confirmada.

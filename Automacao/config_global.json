@@ -1,0 +1,27 @@
+{
+  "enquadramento_padrao": "hybrid",
+  "escala_hibrida": 1.65,
+  "suavizacao_borda_px": 120,
+  "audio": {
+    "idioma": "pt-BR",
+    "voz": "masculina",
+    "vozes": {
+      "pt-BR": {
+        "masculina": "pt-BR-AntonioNeural",
+        "feminina": "pt-BR-FranciscaNeural"
+      }
+    },
+    "velocidade_narracao": 1.0,
+    "volume_narracao": 1.0,
+    "pausa_entre_cenas": 0.3
+  },
+  "legendas": {
+    "ativadas": true,
+    "cor_fundo_animada": "#123B70",
+    "tamanho_fonte": 62,
+    "posicao_vertical": 0.72,
+    "palavras_por_bloco": 5,
+    "nome_fonte": "Arial",
+    "arquivo_fonte": "C:/Windows/Fonts/arialbd.ttf"
+  }
+}

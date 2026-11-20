@@ -1,0 +1,57 @@
+{
+  "projeto": "TechMind Wealth",
+  "video": "V001",
+  "uso": "Teste local; verificar licencas dos clipes antes de publicar",
+  "cenas": [
+    {
+      "pasta": "Cena_01_Abertura",
+      "arquivo": "istockphoto-2260195378-640_adpp_is.mp4",
+      "duracao_alvo": 7,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "Três tecnologias estão transformando o mercado de trabalho. E essa mudança já começou.",
+        "en-US": "Three technologies are transforming the job market. And that change has already begun."
+      }
+    },
+    {
+      "pasta": "Cena_02_Inteligencia_Artificial",
+      "arquivo": "istockphoto-2245390677-640_adpp_is.mp4",
+      "duracao_alvo": 18,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A primeira é a inteligência artificial. Ela já ajuda profissionais a analisar dados, automatizar tarefas e tomar decisões. Ao mesmo tempo, transforma as habilidades exigidas pelas empresas.",
+        "en-US": "The first is artificial intelligence. It already helps professionals analyze data, automate tasks, and make decisions. At the same time, it is changing the skills companies require."
+      }
+    },
+    {
+      "pasta": "Cena_03_Robotica",
+      "arquivo": "13814712_3840_2160_50fps.mp4",
+      "duracao_alvo": 18,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A segunda é a robótica. Máquinas automatizadas executam tarefas repetitivas com precisão. Isso modifica processos industriais e aumenta a importância de profissionais capazes de operar e desenvolver essas tecnologias.",
+        "en-US": "The second is robotics. Automated machines perform repetitive tasks with precision. This changes industrial processes and increases the importance of professionals who can operate and develop these technologies."
+      }
+    },
+    {
+      "pasta": "Cena_04_Computacao_Nuvem",
+      "arquivo": "istockphoto-2289644777-640_adpp_is.mp4",
+      "duracao_alvo": 17,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A terceira é a computação em nuvem. Ela permite acessar sistemas e dados pela internet, facilita a colaboração a distância e oferece infraestrutura para empresas de diferentes tamanhos.",
+        "en-US": "The third is cloud computing. It enables access to systems and data over the internet, supports remote collaboration, and provides infrastructure for businesses of different sizes."
+      }
+    },
+    {
+      "pasta": "Cena_05_Encerramento",
+      "arquivo": "3926075-uhd_2560_1440_24fps.mp4",
+      "duracao_alvo": 10,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "O futuro do trabalho já está sendo construído. Prepare-se para fazer parte dele. TechMind Wealth. Conhecimento que impulsiona conquistas.",
+        "en-US": "The future of work is already being built. Get ready to be part of it. TechMind Wealth. Knowledge that drives achievement."
+      }
+    }
+  ]
+}
