@@ -1,5 +1,8 @@
-"""Motor reutilizavel TechMind Wealth: FFmpeg, Edge TTS e legendas ASS."""
+"""Motor TechMind Wealth: ElevenLabs/Edge TTS, FFmpeg e legendas ASS."""
 import argparse
+import base64
+import urllib.request
+import urllib.error
 import asyncio
 import json
 import hashlib
@@ -46,6 +49,95 @@ async def synthesize(text, voice, rate, output):
     return events
 
 
+def load_local_env():
+    """Carrega ELEVENLABS_API_KEY de Automacao/.env sem dependencias externas."""
+    if os.environ.get('ELEVENLABS_API_KEY', '').strip():
+        return
+    env_file = HERE / '.env'
+    if not env_file.is_file():
+        return
+    for line in env_file.read_text(encoding='utf-8-sig').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        name, value = line.split('=', 1)
+        if name.strip() == 'ELEVENLABS_API_KEY':
+            value = value.strip().strip('"').strip("'")
+            if value:
+                os.environ['ELEVENLABS_API_KEY'] = value
+            return
+
+
+def elevenlabs_request(endpoint, payload=None, method=None):
+    """Requisicao HTTPS sem gravar nem imprimir a chave da API."""
+    load_local_env()
+    key = os.environ.get('ELEVENLABS_API_KEY', '').strip()
+    if not key:
+        raise RuntimeError('Configure ELEVENLABS_API_KEY no arquivo Automacao/.env ou no ambiente.')
+    data = json.dumps(payload, ensure_ascii=False).encode('utf-8') if payload is not None else None
+    req = urllib.request.Request(
+        'https://api.elevenlabs.io/v1/' + endpoint.lstrip('/'),
+        data=data,
+        method=method or ('POST' if data is not None else 'GET'),
+        headers={'xi-api-key': key, 'Content-Type': 'application/json', 'Accept': 'application/json'},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode('utf-8', errors='replace')[:500]
+        raise RuntimeError(f'ElevenLabs HTTP {exc.code}: {body}') from None
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f'Falha de rede ElevenLabs: {exc.reason}') from None
+
+
+def elevenlabs_words(text, alignment):
+    """Agrupa tempos de caracteres do ElevenLabs em palavras, sem estimar intervalos."""
+    chars = alignment.get('characters', [])
+    starts = alignment.get('character_start_times_seconds', [])
+    ends = alignment.get('character_end_times_seconds', [])
+    if not (len(chars) == len(starts) == len(ends)):
+        raise RuntimeError('ElevenLabs retornou alinhamento incompleto.')
+    result = []
+    current = []
+    for char, start, end in zip(chars, starts, ends):
+        if char.isspace():
+            if current:
+                result.append({'text': ''.join(c[0] for c in current),
+                               'start': float(current[0][1]),
+                               'duration': max(0.01, float(current[-1][2]) - float(current[0][1]))})
+                current = []
+        else:
+            current.append((char, start, end))
+    if current:
+        result.append({'text': ''.join(c[0] for c in current),
+                       'start': float(current[0][1]),
+                       'duration': max(0.01, float(current[-1][2]) - float(current[0][1]))})
+    if not result:
+        raise RuntimeError('ElevenLabs nao retornou tempos de palavras; renderizacao interrompida.')
+    return result
+
+
+def synthesize_elevenlabs(text, voice_id, rate, output, audio_cfg):
+    """Sintese com tempos de caracteres; velocidade aplicada pela propria API."""
+    if not voice_id:
+        raise RuntimeError('Configure audio.elevenlabs.voz_id ou use --elevenlabs-voz ID.')
+    settings = dict(audio_cfg.get('elevenlabs', {}).get('voice_settings', {}))
+    settings['speed'] = rate
+    model = audio_cfg.get('elevenlabs', {}).get('modelo', 'eleven_multilingual_v2')
+    response = elevenlabs_request(
+        f'text-to-speech/{voice_id}/with-timestamps',
+        {'text': text, 'model_id': model, 'voice_settings': settings,
+         'output_format': 'mp3_44100_128'},
+    )
+    audio = response.get('audio_base64')
+    alignment = response.get('alignment') or response.get('normalized_alignment')
+    if not audio or not alignment:
+        raise RuntimeError('ElevenLabs nao retornou audio e alinhamento; verifique o modelo e sua conta.')
+    output.write_bytes(base64.b64decode(audio, validate=True))
+    return elevenlabs_words(text, alignment)
+
+
 def ass_time(seconds):
     centiseconds = max(0, round(seconds * 100))
     hours, remaining = divmod(centiseconds, 360000)
@@ -80,8 +172,9 @@ def subtitle_groups(words, max_words):
 
 
 def write_ass(path, subtitle_events, cfg, width, height):
-    """Uma faixa arredondada por bloco; palavras brancas com subida e pulso."""
+    """Gera faixas ASS sem sobreposicao, com quebra legivel e tempos reais da sintese."""
     from PIL import ImageFont
+
     path = Path(path)
     blue = ass_color(cfg.get('cor_fundo_animada', '#123B70'))
     white = ass_color('#FFFFFF')
@@ -94,12 +187,17 @@ def write_ass(path, subtitle_events, cfg, width, height):
         font = ImageFont.truetype(font_path, size)
     except OSError:
         font = ImageFont.truetype('DejaVuSans-Bold.ttf', size)
+
     def measure(value):
         return float(font.getlength(value))
-    margin = round(width * .09)
-    max_width = width - 2 * margin
-    pad_x, pad_y = round(size * .48), round(size * .30)
-    space = measure(' ')
+
+    max_width = width * float(cfg.get('largura_maxima', .86))
+    max_words = max(1, int(cfg.get('palavras_por_bloco', 7)))
+    min_scale = float(cfg.get('escala_minima_texto', .88))
+    if not .5 <= min_scale <= 1.0 or not .5 <= max_width / width <= .98:
+        raise ValueError('Configuracao de largura/escala de legenda invalida')
+    pad_x, pad_y = round(size * .48), round(size * .34)
+    usable = max_width - 2 * pad_x
     font_name = cfg.get('nome_fonte', 'Arial')
     header = ('[Script Info]\nScriptType: v4.00+\n'
               f'PlayResX: {width}\nPlayResY: {height}\nWrapStyle: 2\n'
@@ -111,14 +209,85 @@ def write_ass(path, subtitle_events, cfg, width, height):
               f'Style: Default,{font_name},{size},{white},{white},&H00000000&,&H00000000&,'
               '-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1\n\n'
               '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n')
-    lines = [header]
-    def dialogue(layer, start, end, content):
-        if end - start >= .01:
-            lines.append(f'Dialogue: {layer},{ass_time(start)},{ass_time(end)},Default,,0,0,0,,{content}\n')
+
+    def fit_lines(tokens):
+        """Encontra 1 ou 2 linhas sem reduzir a fonte abaixo do limite."""
+        joined = ' '.join(tokens)
+        options = [[joined]]
+        for cut in range(1, len(tokens)):
+            options.append([' '.join(tokens[:cut]), ' '.join(tokens[cut:])])
+        feasible = [lines for lines in options
+                    if max(measure(line) for line in lines) <= usable / min_scale]
+        if not feasible:
+            return None
+        return min(feasible, key=lambda lines: (
+            len(lines), max(measure(line) for line in lines),
+            abs(measure(lines[0]) - measure(lines[-1]))))
+
+    def groups_for_scene(words):
+        """Divide por frases antes de otimizar blocos, sem misturar sentencas."""
+        items = [w for w in words if w['text'].strip()]
+        if not items:
+            return []
+        settings = cfg.get('processamento_legendas', {})
+        semantic = bool(settings.get('divisao_semantica', True))
+        weak_endings = {'a', 'as', 'o', 'os', 'de', 'do', 'da', 'dos', 'das',
+                        'em', 'no', 'na', 'nos', 'nas', 'para', 'por', 'pela',
+                        'pelo', 'pelas', 'pelos', 'com', 'sem', 'que', 'e',
+                        'ou', 'ao', 'aos', 'um', 'uma', 'uns', 'umas'}
+        # Uma pontuacao de fim de frase constitui uma fronteira obrigatoria.
+        # Isso evita "decisoes Ao mesmo" dentro da mesma faixa.
+        sentences = []
+        current = []
+        for word in items:
+            current.append(word)
+            if semantic and re.search(r'[.!?;:]$', word['text'].strip()):
+                sentences.append(current)
+                current = []
+        if current:
+            sentences.append(current)
+        if not semantic:
+            sentences = [items]
+        groups = []
+        for sentence in sentences:
+            n = len(sentence)
+            best = [float('inf')] * (n + 1)
+            next_cut = [None] * (n + 1)
+            best[n] = 0.0
+            for i in range(n - 1, -1, -1):
+                for j in range(i + 1, min(n, i + max_words) + 1):
+                    tokens = [w['text'].strip() for w in sentence[i:j]]
+                    if fit_lines(tokens) is None:
+                        break
+                    last = re.sub(r'[^\wÀ-ÿ]', '', tokens[-1]).lower()
+                    first_next = (re.sub(r'[^\wÀ-ÿ]', '', sentence[j]['text']).lower()
+                                  if j < n else '')
+                    # Evita conectivos soltos e blocos de uma palavra.
+                    penalty = 1.0
+                    if j < n:
+                        penalty += 16.0 if last in weak_endings else 0.0
+                        penalty += 5.0 if first_next in weak_endings else 0.0
+                        penalty += 3.0 if len(tokens) <= 2 else 0.0
+                        penalty -= 1.5 if re.search(r'[,;:]$', tokens[-1]) else 0.0
+                    if j == n and len(tokens) == 1 and i > 0:
+                        penalty += 6.0
+                    # Equilibra tamanho dos blocos sem sacrificar a semantica.
+                    penalty += 0.08 * (max_words - len(tokens)) ** 2
+                    cost = penalty + best[j]
+                    if cost < best[i]:
+                        best[i], next_cut[i] = cost, j
+            i = 0
+            while i < n:
+                j = next_cut[i] or min(n, i + max_words)
+                groups.append(sentence[i:j])
+                i = j
+        return groups
+
     def rounded_rect(w, h, radius):
-        r = min(radius, w/2, h/2)
-        k = .55228475*r
-        def n(x): return str(round(x, 2))
+        r = min(radius, w / 2, h / 2)
+        k = .55228475 * r
+        def n(x):
+            return str(round(x, 2))
         return ('m '+n(r)+' 0 l '+n(w-r)+' 0 '
                 'b '+n(w-r+k)+' 0 '+n(w)+' '+n(r-k)+' '+n(w)+' '+n(r)+' '
                 'l '+n(w)+' '+n(h-r)+' '
@@ -127,64 +296,58 @@ def write_ass(path, subtitle_events, cfg, width, height):
                 'b '+n(r-k)+' '+n(h)+' 0 '+n(h-r+k)+' 0 '+n(h-r)+' '
                 'l 0 '+n(r)+' '
                 'b 0 '+n(r-k)+' '+n(r-k)+' 0 '+n(r)+' 0 c')
+
+    # Primeiro calcula TODOS os blocos; depois limita o fim pelo inicio seguinte.
+    blocks = []
     for event in subtitle_events:
-        words = event['words']
-        max_words = max(1, int(cfg.get('palavras_por_bloco', 5)))
-        groups, group = [], []
-        for item in words:
-            token = item['text'].strip()
-            if not token:
-                continue
-            candidate = group + [item]
-            line_width = sum(measure(x['text'].strip()) for x in candidate) + space * (len(candidate)-1) + 2*pad_x
-            if group and (len(candidate) > max_words or line_width > max_width):
-                groups.append(group)
-                group = []
-            group.append(item)
-            if re.search(r'[.!?;:]$', token):
-                groups.append(group)
-                group = []
-        if group:
-            groups.append(group)
-        for group in groups:
-            tokens = [item['text'].strip() for item in group]
-            widths = [measure(t) for t in tokens]
-            total_text = sum(widths) + space*(len(widths)-1)
-            # Evita cortes laterais em palavras excepcionalmente longas.
-            scale = min(1., (max_width - 2*pad_x)/max(1.,total_text))
-            banner_w = min(max_width, total_text*scale + 2*pad_x)
-            banner_h = size*1.65
-            x = (width-banner_w)/2
-            y = height*position-banner_h/2
-            group_start = max(0., event['offset']+float(group[0]['start']))
-            group_end = min(event['offset']+event['target'],
-                            event['offset']+float(group[-1]['start'])+float(group[-1]['duration'])+.08)
-            if group_end <= group_start:
-                continue
-            shape = rounded_rect(banner_w, banner_h, round(size*.38))
-            bg = (r'{\an7\pos('+f'{round(x)},{round(y)}'+r')\1c'+blue+
-                  r'\bord0\shad0\p1}'+shape+r'{\p0}')
-            dialogue(0, group_start, group_end, bg)
-            cursor = x + (banner_w-total_text*scale)/2
-            for item, token, token_w in zip(group, tokens, widths):
-                start = max(group_start, event['offset']+float(item['start']))
-                end = group_end
-                cx = round(cursor + token_w*scale/2)
-                cy = round(y+banner_h/2)
-                rise = round(size*.23)
-                up_ms = 140
-                pulse_ms = 290
-                # Todas as palavras permanecem brancas, inclusive durante o pulso.
-                # Escala da fonte e ajustada ao espaco da faixa.
-                base_scale = round(100*scale)
-                peak_scale = round(base_scale*1.15)
-                effect = (r'{\an5\move('+f'{cx},{cy+rise},{cx},{cy},0,{up_ms}'+r')'
-                          f'\\fscx{base_scale}\\fscy{base_scale}\\1c{white}'
-                          r'\t(0,'+str(up_ms)+f',\\fscx{peak_scale}\\fscy{peak_scale})'
-                          r'\t('+str(up_ms)+','+str(pulse_ms)+f',\\fscx{base_scale}\\fscy{base_scale})'+'}')
-                dialogue(1, start, end, effect+escape_ass(token))
-                cursor += (token_w+space)*scale
+        offset = float(event['offset'])
+        scene_end = offset + float(event['target'])
+        for group in groups_for_scene(event['words']):
+            start = max(0.0, offset + float(group[0]['start']))
+            end = min(scene_end, offset + float(group[-1]['start']) +
+                      float(group[-1]['duration']) + .06)
+            if end > start:
+                blocks.append({'start': start, 'end': end,
+                               'tokens': [w['text'].strip() for w in group]})
+    blocks.sort(key=lambda block: block['start'])
+    for i in range(len(blocks) - 1):
+        # 20 ms entre blocos para evitar sobreposicao apos arredondar centesimos.
+        blocks[i]['end'] = min(blocks[i]['end'], blocks[i + 1]['start'] - .02)
+
+    lines = [header]
+    for block in blocks:
+        start, end = block['start'], block['end']
+        if end - start < .08:
+            continue
+        display_tokens = list(block['tokens'])
+        if cfg.get('processamento_legendas', {}).get('remover_ponto_final', False):
+            display_tokens = [re.sub(r'(?<!\d)\.(?!\d)', '', token) for token in display_tokens]
+        text_lines = fit_lines(display_tokens)
+        if text_lines is None:
+            # Palavra excepcionalmente longa: reduz somente ate a largura disponivel.
+            text_lines = [' '.join(display_tokens)]
+        widest = max(measure(line) for line in text_lines)
+        scale = min(1.0, usable / max(1.0, widest))
+        line_height = size * 1.18 * scale
+        banner_w = min(max_width, widest * scale + 2 * pad_x)
+        banner_h = len(text_lines) * line_height + 2 * pad_y
+        x = (width - banner_w) / 2
+        y = height * position - banner_h / 2
+        shape = rounded_rect(banner_w, banner_h, round(size * .38))
+        bg = (r'{\an7\pos(' + f'{round(x)},{round(y)}' + r')\1c' + blue +
+              r'\bord0\shad0\p1}' + shape + r'{\p0}')
+        sentence = r'\N'.join(escape_ass(line) for line in text_lines)
+        cx, cy = round(width / 2), round(y + banner_h / 2)
+        base_scale = round(100 * scale)
+        fade = min(100, max(0, round((end - start) * 200)))
+        effect = (r'{\an5\pos(' + f'{cx},{cy}' + r')'
+                  + rf'\fscx{base_scale}\fscy{base_scale}\1c{white}'
+                  + rf'\fad({fade},{fade})' + '}')
+        for layer, content in ((0, bg), (1, effect + sentence)):
+            lines.append(f'Dialogue: {layer},{ass_time(start)},{ass_time(end)},'
+                         f'Default,,0,0,0,,{content}\n')
     path.write_text(''.join(lines), encoding='utf-8-sig')
+    print(f'Legendas: {sum(1 for line in lines if line.startswith("Dialogue: 1,"))} blocos sem sobreposicao', flush=True)
 
 def probe_duration(path):
     result = subprocess.run(
@@ -250,13 +413,97 @@ def approximate_word_times(text, duration):
     return result
 
 
+
+def detect_silences(audio_path, minimum, threshold):
+    """Encontra silencios no audio usando FFmpeg; tempos em segundos."""
+    command = ['ffmpeg', '-hide_banner', '-nostats', '-i', str(audio_path),
+               '-af', f'silencedetect=noise={threshold}dB:d={minimum}',
+               '-f', 'null', '-']
+    result = subprocess.run(command, capture_output=True, text=True, check=True)
+    starts = []
+    silences = []
+    for line in result.stderr.splitlines():
+        start = re.search(r'silence_start:\s*([0-9.]+)', line)
+        end = re.search(r'silence_end:\s*([0-9.]+)', line)
+        if start:
+            starts.append(float(start.group(1)))
+        if end and starts:
+            silences.append((starts.pop(0), float(end.group(1))))
+    if starts:
+        silences.append((starts[-1], probe_duration(audio_path)))
+    return silences
+
+
+def compact_silences(audio_path, output, words, cfg, volume, pause):
+    """Reduz silencios longos sem acelerar fala e remapeia tempos das legendas."""
+    original_duration = probe_duration(audio_path)
+    max_pause = float(cfg.get('pausa_maxima_interna', 0.38))
+    min_silence = float(cfg.get('silencio_minimo_detectar', 0.60))
+    threshold = float(cfg.get('limiar_silencio_db', -42))
+    if not 0.12 <= max_pause <= 2 or not 0.2 <= min_silence <= 3:
+        raise ValueError('Configuracao de silencios fora dos limites permitidos')
+    silences = detect_silences(audio_path, min_silence, threshold)
+    cuts = []
+    for start, end in silences:
+        start, end = max(0., start), min(original_duration, end)
+        if end - start <= max_pause:
+            continue
+        # Nunca corta perto de uma palavra identificada pelo Edge TTS.
+        if words:
+            overlapping = [w for w in words
+                           if float(w['start']) < end + .08 and
+                           float(w['start']) + float(w['duration']) > start - .08]
+            if overlapping:
+                continue
+        # Mantem silencio natural antes e depois do trecho removido.
+        left = max_pause / 2
+        right = max_pause - left
+        cuts.append((start + left, end - right))
+    pieces = []
+    cursor = 0.
+    for start, end in cuts:
+        if start > cursor + .001:
+            pieces.append((cursor, start))
+        cursor = end
+    if cursor < original_duration - .001:
+        pieces.append((cursor, original_duration))
+    if not pieces:
+        pieces = [(0., original_duration)]
+    # A concatenacao usa amostras de audio, preservando a velocidade da voz.
+    filters = []
+    for i, (start, end) in enumerate(pieces):
+        filters.append(f'[0:a]atrim=start={start:.6f}:end={end:.6f},asetpts=PTS-STARTPTS[a{i}]')
+    labels = ''.join(f'[a{i}]' for i in range(len(pieces)))
+    filters.append(f'{labels}concat=n={len(pieces)}:v=0:a=1,volume={volume},'
+                   f'apad=pad_dur={pause:.4f}[aout]')
+    run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', audio_path,
+         '-filter_complex', ';'.join(filters), '-map', '[aout]',
+         '-c:a', 'aac', '-b:a', '192k', output])
+    adjusted = []
+    for word in words:
+        word = dict(word)
+        t = float(word['start'])
+        removed = sum(max(0., min(t, end) - start) for start, end in cuts)
+        word['start'] = max(0., t - removed)
+        adjusted.append(word)
+    return adjusted, sum(end - start for start, end in cuts)
+
+
 def make_voice(scene, index, audio_cfg, temp):
     language = audio_cfg['idioma']
-    voice = audio_cfg['vozes'][language][audio_cfg['voz']]
+    provider = audio_cfg.get('provedor', 'edge').lower()
+    if provider == 'elevenlabs':
+        voice = audio_cfg.get('elevenlabs', {}).get('voz_id', '')
+    elif provider == 'edge':
+        voice = audio_cfg['vozes'][language][audio_cfg['voz']]
+    else:
+        raise ValueError(f'Provedor TTS desconhecido: {provider}')
     text = scene.get('narracao', {}).get(language, '').strip()
+    # A pontuacao original permanece no TTS para orientar a prosodia.
+    # Apenas a exibicao das legendas pode ocultar pontos finais.
     if not text:
         raise ValueError(f'Cena {index}: falta narracao.{language} no manifest.json')
-    rate = float(audio_cfg.get('velocidade_narracao', 1.0))
+    rate = float(scene.get('velocidade_narracao', audio_cfg.get('velocidade_narracao', 1.0)))
     volume = float(audio_cfg.get('volume_narracao', 1.0))
     if rate <= 0 or volume < 0:
         raise ValueError('Velocidade deve ser > 0 e volume >= 0')
@@ -265,12 +512,12 @@ def make_voice(scene, index, audio_cfg, temp):
     cache = temp / f'voz_{index:02}.cache.json'
     # A fala define o tempo real da cena. O roteiro deve ser adaptado antes
     # de executar este motor, caso se queira manter uma duracao-alvo exata.
-    pause = float(audio_cfg.get('pausa_entre_cenas', 0.30))
+    pause = float(audio_cfg.get('pausa_entre_cenas', 0.10))
     if not 0 <= pause <= 2:
         raise ValueError('audio.pausa_entre_cenas deve estar entre 0 e 2')
     signature = hashlib.sha256(json.dumps({
-        'text': text, 'voice': voice, 'rate': rate, 'volume': volume,
-        'pause': pause, 'version': 3
+        'text': text, 'voice': voice, 'provider': provider, 'model': audio_cfg.get('elevenlabs', {}).get('modelo'), 'settings': audio_cfg.get('elevenlabs', {}).get('voice_settings'), 'rate': rate, 'volume': volume,
+        'pause': pause, 'silence': {k: audio_cfg.get(k) for k in ('pausa_maxima_interna', 'silencio_minimo_detectar', 'limiar_silencio_db')}, 'version': 6
     }, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
     if cache.is_file() and output.is_file() and output.stat().st_size > 0:
         try:
@@ -284,16 +531,22 @@ def make_voice(scene, index, audio_cfg, temp):
             pass
     cache.unlink(missing_ok=True)
     output.unlink(missing_ok=True)
-    words = voice_with_retry(text, voice, rate, raw)
+    if provider == 'elevenlabs':
+        words = synthesize_elevenlabs(text, voice, rate, raw, audio_cfg)
+    else:
+        words = voice_with_retry(text, voice, rate, raw)
     speech_duration = probe_duration(raw)
-    # Sem aceleracao forçada nem silencio ate duracao_alvo.
-    duration = speech_duration + pause
-    run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', raw,
-         '-af', f'volume={volume},apad,atrim=duration={duration:.4f},asetpts=PTS-STARTPTS',
-         '-c:a', 'aac', '-b:a', '192k', output])
     if not words:
         print(f'Cena {index}: WordBoundary ausente; tempos aproximados', flush=True)
         words = approximate_word_times(text, speech_duration)
+        # Sem tempos reais, nao comprimimos o audio para evitar legendas incorretas.
+        duration = speech_duration + pause
+        run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', raw,
+             '-af', f'volume={volume},apad,atrim=duration={duration:.4f},asetpts=PTS-STARTPTS',
+             '-c:a', 'aac', '-b:a', '192k', output])
+    else:
+        words, removed = compact_silences(raw, output, words, audio_cfg, volume, pause)
+        print(f'Cena {index}: {removed:.2f}s de silencio removidos sem acelerar a voz', flush=True)
     duration = probe_duration(output)
     cache.write_text(json.dumps({'signature': signature, 'words': words},
                                 ensure_ascii=False), encoding='utf-8')
@@ -305,6 +558,10 @@ def main():
     parser.add_argument('--video', default='V001_3_Tecnologias_Trabalho')
     parser.add_argument('--width', type=int, default=1080)
     parser.add_argument('--fps', type=int, default=24)
+    parser.add_argument('--elevenlabs-voz', metavar='ID',
+                        help='Gera um video usando o ID de voz ElevenLabs escolhido.')
+    parser.add_argument('--comparar-vozes', action='store_true',
+                        help='Exporta Antonio e Donato separadamente, sem sobrescrever o video padrao.')
     args = parser.parse_args()
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         raise SystemExit('FFmpeg nao encontrado no PATH.')
@@ -313,8 +570,26 @@ def main():
     project = ROOT / '02_Videos' / args.video
     manifest = json.loads((project / 'manifest.json').read_text(encoding='utf-8-sig'))
     global_cfg = json.loads((HERE / 'config_global.json').read_text(encoding='utf-8'))
+    if args.elevenlabs_voz:
+        global_cfg['audio']['provedor'] = 'elevenlabs'
+        global_cfg['audio'].setdefault('elevenlabs', {})['voz_id'] = args.elevenlabs_voz
+        render_video(args, project, manifest, global_cfg, 'ElevenLabs_' + re.sub(r'[^a-zA-Z0-9_-]', '', args.elevenlabs_voz)[:24])
+        return
+    if args.comparar_vozes:
+        if global_cfg['audio'].get('provedor') == 'elevenlabs':
+            raise SystemExit('Use --elevenlabs-voz ID para gerar somente a voz escolhida.')
+        for nome, voice_id in global_cfg['audio']['vozes_teste'].items():
+            config_teste = json.loads(json.dumps(global_cfg))
+            config_teste['audio']['vozes'][config_teste['audio']['idioma']]['masculina'] = voice_id
+            print(f'\n=== Experimento: {nome} ({voice_id}) ===', flush=True)
+            render_video(args, project, manifest, config_teste, nome)
+        return
+    render_video(args, project, manifest, global_cfg)
+
+
+def render_video(args, project, manifest, global_cfg, nome_teste=None):
     w, h = args.width, args.width * 16 // 9
-    temp = project / '_temporarios'
+    temp = project / '_temporarios' / nome_teste if nome_teste else project / '_temporarios'
     temp.mkdir(parents=True, exist_ok=True)
     dest = project / '06_Exportacao_Final'
     dest.mkdir(parents=True, exist_ok=True)
@@ -357,6 +632,19 @@ def main():
             filter_graph = (background + f'[0:v]fps={fps},scale={fw}:{fh}:force_original_aspect_ratio=decrease,'
                             f'setsar=1{alpha}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,'
                             f'format=yuv420p[v]')
+        # Zoom progressivo discreto aplicado ao quadro final de cada cena.
+        motion_cfg = global_cfg.get('movimento_visual', {})
+        zoom_enabled = bool(motion_cfg.get('ativado', True))
+        zoom_max = float(motion_cfg.get('zoom_maximo', 1.025))
+        zoom_seconds = float(motion_cfg.get('duracao_rampa_segundos', 8.0))
+        if not 1.0 <= zoom_max <= 1.10 or zoom_seconds <= 0:
+            raise ValueError('movimento_visual: zoom_maximo ou duracao_rampa_segundos invalido')
+        video_label = '[v]'
+        if zoom_enabled and zoom_max > 1.0:
+            increment = (zoom_max - 1.0) / (zoom_seconds * fps)
+            filter_graph += (f';[v]zoompan=z=\'min({zoom_max:.6f},1+on*{increment:.9f})\':'
+                             f'd=1:s={w}x{h}:fps={fps}[vzoom]')
+            video_label = '[vzoom]'
         print(f'Cena {index}: {mode} | alvo original {scene["duracao_alvo"]}s', flush=True)
         print(f'Gerando narracao IA da cena {index}', flush=True)
         voice_file, words, duration = make_voice(scene, index, audio_cfg, temp)
@@ -367,7 +655,7 @@ def main():
         # Renderizar cenas no mesmo tempo do audio; o cache de voz e preservado.
         run(['ffmpeg','-hide_banner','-loglevel','error','-y','-stream_loop','-1',
              '-i',src,'-t',f'{duration:.4f}','-filter_complex',filter_graph,
-             '-map','[v]','-an','-c:v','libx264','-preset','veryfast','-crf','24',
+             '-map',video_label,'-an','-c:v','libx264','-preset','ultrafast','-crf','24',
              '-r',fps,'-pix_fmt','yuv420p',out])
         outputs.append(out)
         completed_steps += 1
@@ -407,8 +695,9 @@ def main():
         print('Legendas sincronizadas geradas:', subtitle_file, flush=True)
     completed_steps += 1
     show_progress(completed_steps, total_steps, 'Legendas preparadas')
+    suffix = f'_{nome_teste}' if nome_teste else ''
     target = dest / (f'TechMind_Wealth_{manifest.get("video", args.video)}_'
-                     f'{"legendado" if subtitles_enabled else "narrado"}_{w}x{h}.mp4')
+                     f'{"legendado" if subtitles_enabled else "narrado"}_{w}x{h}{suffix}.mp4')
     video_filter = ['-vf', 'ass=legendas.ass'] if subtitles_enabled else []
     run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
          '-i', joined_video, '-i', joined_audio,
@@ -421,7 +710,9 @@ def main():
     completed_steps += 1
     show_progress(completed_steps, total_steps, 'Exportacao final concluida')
     print('VIDEO GERADO:', target)
-    print('ATENCAO: verificar licencas antes de publicar.')
+    if nome_teste:
+        print('LEGENDA ASS DO TESTE:', subtitle_file if subtitles_enabled else 'desativada')
+    print('ATENCAO: confira a sincronizacao com Whisper e as licencas antes de publicar.')
 
 if __name__ == '__main__':
     main()

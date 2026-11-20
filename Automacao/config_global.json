@@ -1,6 +1,6 @@
 {
   "enquadramento_padrao": "hybrid",
-  "escala_hibrida": 1.65,
+  "escala_hibrida": 1.95,
   "suavizacao_borda_px": 120,
   "audio": {
     "idioma": "pt-BR",
@@ -11,17 +11,44 @@
         "feminina": "pt-BR-FranciscaNeural"
       }
     },
-    "velocidade_narracao": 1.0,
+    "velocidade_narracao": 1.15,
     "volume_narracao": 1.0,
-    "pausa_entre_cenas": 0.3
+    "pausa_entre_cenas": 0.4,
+    "pausa_maxima_interna": 0.4,
+    "silencio_minimo_detectar": 0.6,
+    "limiar_silencio_db": -42,
+    "vozes_teste": {
+      "Antonio": "pt-BR-AntonioNeural",
+      "Donato": "pt-BR-DonatoNeural"
+    },
+    "provedor": "elevenlabs",
+    "elevenlabs": {
+      "voz_id": "nPczCjzI2devNBz1zQrb",
+      "modelo": "eleven_multilingual_v2",
+      "voice_settings": {
+        "stability": 0.5,
+        "similarity_boost": 0.75
+      }
+    }
   },
   "legendas": {
     "ativadas": true,
     "cor_fundo_animada": "#123B70",
     "tamanho_fonte": 62,
     "posicao_vertical": 0.72,
-    "palavras_por_bloco": 5,
+    "palavras_por_bloco": 7,
     "nome_fonte": "Arial",
-    "arquivo_fonte": "C:/Windows/Fonts/arialbd.ttf"
+    "arquivo_fonte": "C:/Windows/Fonts/arialbd.ttf",
+    "largura_maxima": 0.86,
+    "escala_minima_texto": 0.88,
+    "processamento_legendas": {
+      "remover_ponto_final": false,
+      "divisao_semantica": true
+    }
+  },
+  "movimento_visual": {
+    "ativado": true,
+    "zoom_maximo": 1.025,
+    "duracao_rampa_segundos": 8.0
   }
 }
