@@ -11,6 +11,12 @@
       "narracao": {
         "pt-BR": "Três tecnologias estão transformando o mercado de trabalho. E essa mudança já começou.",
         "en-US": "Three technologies are transforming the job market. And that change has already begun."
+      },
+      "velocidade_narracao": 1.05,
+      "pausa_entre_frases": {
+        "apos": "trabalho.",
+        "antes": "E",
+        "duracao_segundos": 0.55
       }
     },
     {
@@ -19,7 +25,7 @@
       "duracao_alvo": 18,
       "enquadramento": "hybrid",
       "narracao": {
-        "pt-BR": "A primeira é a inteligência artificial. Ela já ajuda profissionais a analisar dados, automatizar tarefas e tomar decisões. Ao mesmo tempo, transforma as habilidades exigidas pelas empresas.",
+        "pt-BR": "A primeira é a inteligência artificial. Ela já ajuda profissionais a analisar dados, automatizar tarefas e tomar decisões. Ao mesmo tempo, transforma as habilidades que as empresas exigem.",
         "en-US": "The first is artificial intelligence. It already helps professionals analyze data, automate tasks, and make decisions. At the same time, it is changing the skills companies require."
       },
       "velocidade_narracao": 1.08

@@ -320,7 +320,7 @@ def write_ass(path, subtitle_events, cfg, width, height):
         if end - start < .08:
             continue
         display_tokens = list(block['tokens'])
-        if cfg.get('processamento_legendas', {}).get('remover_ponto_final', False):
+        if cfg.get('processamento_legendas', {}).get('remover_ponto_final', True):
             display_tokens = [re.sub(r'(?<!\d)\.(?!\d)', '', token) for token in display_tokens]
         text_lines = fit_lines(display_tokens)
         if text_lines is None:
@@ -503,7 +503,7 @@ def make_voice(scene, index, audio_cfg, temp):
     # Apenas a exibicao das legendas pode ocultar pontos finais.
     if not text:
         raise ValueError(f'Cena {index}: falta narracao.{language} no manifest.json')
-    rate = float(scene.get('velocidade_narracao', audio_cfg.get('velocidade_narracao', 1.0)))
+    rate = float(audio_cfg.get('velocidade_narracao', 1.0))
     volume = float(audio_cfg.get('volume_narracao', 1.0))
     if rate <= 0 or volume < 0:
         raise ValueError('Velocidade deve ser > 0 e volume >= 0')
@@ -662,7 +662,7 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
         show_progress(completed_steps, total_steps, f'Cena {index}: video pronto')
         subtitle_events.append({'offset': elapsed, 'target': duration, 'words': words})
         elapsed += duration
-    concat = temp / 'lista.txt'
+    concat = temp / 'lista.txt' 
     concat.write_text(
         ''.join(
             "file '" + str(path.resolve()).replace('\\', '/').replace("'", "'\\\\''") + "'\n"

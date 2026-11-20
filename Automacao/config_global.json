@@ -26,8 +26,20 @@
       "voz_id": "nPczCjzI2devNBz1zQrb",
       "modelo": "eleven_multilingual_v2",
       "voice_settings": {
-        "stability": 0.5,
+        "stability": 0.55,
         "similarity_boost": 0.75
+      }
+    },
+    "testes_narracao": {
+      "stability_opcoes": [
+        0.5,
+        0.55,
+        0.58
+      ],
+      "frases": {
+        "mudanca": "E essa mudança já começou.",
+        "inteligencia_artificial": "A primeira é a inteligência artificial.",
+        "mercado_trabalho": "Três tecnologias estão transformando o mercado de trabalho."
       }
     }
   },
@@ -42,7 +54,7 @@
     "largura_maxima": 0.86,
     "escala_minima_texto": 0.88,
     "processamento_legendas": {
-      "remover_ponto_final": false,
+      "remover_ponto_final": true,
       "divisao_semantica": true
     }
   },
