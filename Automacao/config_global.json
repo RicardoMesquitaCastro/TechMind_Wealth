@@ -57,7 +57,7 @@
       "remover_ponto_final": true,
       "divisao_semantica": true
     },
-    "atraso_exibicao_segundos": 0.5
+    "atraso_exibicao_segundos": 0
   },
   "movimento_visual": {
     "ativado": true,

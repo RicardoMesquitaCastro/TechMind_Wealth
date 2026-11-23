@@ -309,6 +309,14 @@ def write_ass(path, subtitle_events, cfg, width, height):
             if end > start:
                 blocks.append({'start': start, 'end': end,
                                'tokens': [w['text'].strip() for w in group]})
+    # Desloca faixa azul e texto juntos; nao altera audio nem transicoes.
+    delay = float(cfg.get('atraso_exibicao_segundos', 0.0))
+    if not -1.0 <= delay <= 1.0:
+        raise ValueError('legendas.atraso_exibicao_segundos deve estar entre -1 e 1')
+    if delay:
+        for block in blocks:
+            block['start'] = max(0.0, block['start'] + delay)
+            block['end'] = max(0.0, block['end'] + delay)
     blocks.sort(key=lambda block: block['start'])
     for i in range(len(blocks) - 1):
         # 20 ms entre blocos para evitar sobreposicao apos arredondar centesimos.
@@ -322,6 +330,8 @@ def write_ass(path, subtitle_events, cfg, width, height):
         display_tokens = list(block['tokens'])
         if cfg.get('processamento_legendas', {}).get('remover_ponto_final', True):
             display_tokens = [re.sub(r'(?<!\d)\.(?!\d)', '', token) for token in display_tokens]
+        if not any(token.strip() for token in display_tokens):
+            continue
         text_lines = fit_lines(display_tokens)
         if text_lines is None:
             # Palavra excepcionalmente longa: reduz somente ate a largura disponivel.
@@ -339,10 +349,11 @@ def write_ass(path, subtitle_events, cfg, width, height):
         sentence = r'\N'.join(escape_ass(line) for line in text_lines)
         cx, cy = round(width / 2), round(y + banner_h / 2)
         base_scale = round(100 * scale)
-        fade = min(100, max(0, round((end - start) * 200)))
+        # A faixa e o texto devem entrar e sair no mesmo quadro.
+        # Antes, o texto usava \fad, mas o fundo nao: isso criava
+        # instantes em que apenas a faixa azul aparecia.
         effect = (r'{\an5\pos(' + f'{cx},{cy}' + r')'
-                  + rf'\fscx{base_scale}\fscy{base_scale}\1c{white}'
-                  + rf'\fad({fade},{fade})' + '}')
+                  + rf'\fscx{base_scale}\fscy{base_scale}\1c{white}' + '}')
         for layer, content in ((0, bg), (1, effect + sentence)):
             lines.append(f'Dialogue: {layer},{ass_time(start)},{ass_time(end)},'
                          f'Default,,0,0,0,,{content}\n')
@@ -575,7 +586,7 @@ def main():
     manifest = json.loads((project / 'manifest.json').read_text(encoding='utf-8-sig'))
     global_cfg = json.loads((HERE / 'config_global.json').read_text(encoding='utf-8'))
     if args.transicao_segundos is None:
-        args.transicao_segundos = float(global_cfg.get('transicoes', {}).get('duracao_segundos', 0.0))
+        args.transicao_segundos = float(global_cfg.get('transicoes', {}).get('duracao_segundos', 0.20))
     if not 0.0 <= args.transicao_segundos <= 1.0:
         parser.error('--transicao-segundos deve estar entre 0 e 1.0')
     if args.elevenlabs_voz:
