@@ -562,6 +562,10 @@ def main():
                         help='Gera um video usando o ID de voz ElevenLabs escolhido.')
     parser.add_argument('--comparar-vozes', action='store_true',
                         help='Exporta Antonio e Donato separadamente, sem sobrescrever o video padrao.')
+    parser.add_argument('--normalizar-brilho', action='store_true',
+                        help='Normaliza moderadamente o brilho por cena usando relatorio_selecao_clipes.json.')
+    parser.add_argument('--transicao-segundos', type=float, default=None,
+                        help='Sobrescreve a duracao global da dissolucao (0 = corte direto). Padrao: config_global.json.')
     args = parser.parse_args()
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         raise SystemExit('FFmpeg nao encontrado no PATH.')
@@ -570,6 +574,10 @@ def main():
     project = ROOT / '02_Videos' / args.video
     manifest = json.loads((project / 'manifest.json').read_text(encoding='utf-8-sig'))
     global_cfg = json.loads((HERE / 'config_global.json').read_text(encoding='utf-8'))
+    if args.transicao_segundos is None:
+        args.transicao_segundos = float(global_cfg.get('transicoes', {}).get('duracao_segundos', 0.0))
+    if not 0.0 <= args.transicao_segundos <= 1.0:
+        parser.error('--transicao-segundos deve estar entre 0 e 1.0')
     if args.elevenlabs_voz:
         global_cfg['audio']['provedor'] = 'elevenlabs'
         global_cfg['audio'].setdefault('elevenlabs', {})['voz_id'] = args.elevenlabs_voz
@@ -613,15 +621,50 @@ def clip_frame_counts(duration, fps, count):
     return [base + (1 if i < extra else 0) for i in range(count)]
 
 
+def brightness_adjustments(project, scene_name, sources):
+    """Calcula gamma moderado usando o relatorio tecnico, sem alterar os MP4 originais.
+
+    Retorna gamma por clipe. A referencia e a mediana dos clipes da cena;
+    correcoes limitadas evitam destruir contraste e cores.
+    """
+    import math
+    from statistics import median
+
+    report_path = project / 'relatorio_selecao_clipes.json'
+    if not report_path.is_file():
+        raise FileNotFoundError(
+            f'Relatorio nao encontrado: {report_path}. '
+            'Execute seletor_clipes.py antes de renderizar com normalizacao.'
+        )
+    report = json.loads(report_path.read_text(encoding='utf-8-sig'))
+    if report.get('video') != project.name:
+        raise ValueError('Relatorio de selecao pertence a outro projeto.')
+    record = next((x for x in report.get('cenas', []) if x.get('cena') == scene_name), None)
+    if record is None:
+        raise ValueError(f'Cena {scene_name} nao encontrada no relatorio.')
+    readings = {x['arquivo']: float(x['brilho_medio']) for x in record['clipes']}
+    missing = [p.name for p in sources if p.name not in readings]
+    if missing:
+        raise ValueError(f'Clipes sem medicao em {scene_name}: {missing}. Atualize o relatorio.')
+    levels = [readings[p.name] for p in sources]
+    target = median(levels)
+    gammas = []
+    for level in levels:
+        # gamma>1 clareia; gamma<1 escurece. Nao aplica compensacao ilimitada.
+        normalized = max(0.02, min(0.98, level / 255.0))
+        target_normalized = max(0.02, min(0.98, target / 255.0))
+        gamma = math.log(normalized) / math.log(target_normalized)
+        gamma = max(0.78, min(1.30, gamma))
+        gammas.append(gamma)
+    return gammas, target
+
+
 def render_video(args, project, manifest, global_cfg, nome_teste=None):
     w, h = args.width, args.width * 16 // 9
     temp = project / '_temporarios' / nome_teste if nome_teste else project / '_temporarios'
     temp.mkdir(parents=True, exist_ok=True)
     dest = project / '06_Exportacao_Final'
     dest.mkdir(parents=True, exist_ok=True)
-    feather = int(global_cfg.get('suavizacao_borda_px', 120))
-    if not 0 <= feather <= h // 4:
-        raise ValueError('suavizacao_borda_px deve estar entre 0 e um quarto da altura.')
     outputs = []
     audio_outputs = []
     audio_cfg = global_cfg['audio']
@@ -637,25 +680,34 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
         if mode not in ('crop', 'blur', 'hybrid'):
             raise ValueError(f'Enquadramento invalido: {mode}')
         fps = args.fps
-        # Em todos os modos, gera 1080x1920 sem distorcer proporcoes.
-        background = (f'[0:v]fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase,'
-                      f'crop={w}:{h},boxblur=25:3[bg];')
-        if mode == 'crop':
-            filter_graph = (f'[0:v]fps={fps},scale={w}:{h}:force_original_aspect_ratio=increase,'
-                            f'crop={w}:{h},setsar=1,format=yuv420p[v]')
+        # Cada clipe recebe o MESMO ajuste no fundo e no primeiro plano.
+        # A normalizacao e opt-in, preservando a renderizacao estavel por padrao.
+        if args.normalizar_brilho:
+            scene_name = sources[0].parent.name
+            gammas, brightness_target = brightness_adjustments(project, scene_name, sources)
+            print(f'Cena {index}: brilho alvo {brightness_target:.1f} | '
+                  f'gamma por clipe {[round(g, 3) for g in gammas]}', flush=True)
         else:
-            # hybrid amplia a imagem frontal conforme escala configuravel, mantendo fundo desfocado.
+            gammas = [1.0] * len(sources)
+
+        def make_visual_graph(gamma):
+            correction = f'eq=gamma={gamma:.6f},' if abs(gamma - 1.0) > 0.001 else ''
+            if mode == 'crop':
+                return (f'[0:v]fps={fps},{correction}scale={w}:{h}:'
+                        f'force_original_aspect_ratio=increase,crop={w}:{h},'
+                        f'setsar=1,format=yuv420p[v]')
             factor = float(scene.get('escala_hibrida', global_cfg.get('escala_hibrida', 1.65))) if mode == 'hybrid' else 1.0
             if not 1.0 <= factor <= 2.5:
                 raise ValueError('escala_hibrida deve estar entre 1.0 e 2.5')
             fw, fh = int(w * factor) // 2 * 2, int(h * factor) // 2 * 2
-            # Mascara alfa progressiva nas bordas superior e inferior da imagem frontal.
-            # A borda desaparece no fundo, sem linha horizontal abrupta.
-            alpha = (f",format=yuva420p,geq=lum='lum(X\\,Y)':cb='cb(X\\,Y)':cr='cr(X\\,Y)':a='255*min(1\\,min(Y\\,H-1-Y)/{feather})'"
-                     if feather else ',format=yuva420p')
-            filter_graph = (background + f'[0:v]fps={fps},scale={fw}:{fh}:force_original_aspect_ratio=decrease,'
-                            f'setsar=1{alpha}[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,'
-                            f'format=yuv420p[v]')
+            return (f'[0:v]fps={fps},{correction}split=2[base_bg][base_fg];'
+                    f'[base_bg]scale={w}:{h}:force_original_aspect_ratio=increase,'
+                    f'crop={w}:{h},boxblur=25:3[bg];'
+                    f'[base_fg]scale={fw}:{fh}:force_original_aspect_ratio=decrease,'
+                    f'setsar=1,format=yuva420p[fg];'
+                    f'[bg][fg]overlay=(W-w)/2:(H-h)/2:shortest=1,'
+                    f'format=yuv420p[v]')
+
         # Zoom progressivo discreto aplicado ao quadro final de cada cena.
         motion_cfg = global_cfg.get('movimento_visual', {})
         zoom_enabled = bool(motion_cfg.get('ativado', True))
@@ -663,12 +715,16 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
         zoom_seconds = float(motion_cfg.get('duracao_rampa_segundos', 8.0))
         if not 1.0 <= zoom_max <= 1.10 or zoom_seconds <= 0:
             raise ValueError('movimento_visual: zoom_maximo ou duracao_rampa_segundos invalido')
-        video_label = '[v]'
-        if zoom_enabled and zoom_max > 1.0:
-            increment = (zoom_max - 1.0) / (zoom_seconds * fps)
-            filter_graph += (f';[v]zoompan=z=\'min({zoom_max:.6f},1+on*{increment:.9f})\':'
-                             f'd=1:s={w}x{h}:fps={fps}[vzoom]')
-            video_label = '[vzoom]'
+        def graph_for_clip(gamma):
+            graph = make_visual_graph(gamma)
+            label = '[v]'
+            if zoom_enabled and zoom_max > 1.0:
+                increment = (zoom_max - 1.0) / (zoom_seconds * fps)
+                graph += (f";[v]zoompan=z='min({zoom_max:.6f},1+on*{increment:.9f})':"
+                          f'd=1:s={w}x{h}:fps={fps}[vzoom]')
+                label = '[vzoom]'
+            return graph, label
+
         print(f'Cena {index}: {mode} | alvo original {scene["duracao_alvo"]}s', flush=True)
         print(f'Gerando narracao IA da cena {index}', flush=True)
         voice_file, words, duration = make_voice(scene, index, audio_cfg, temp)
@@ -679,6 +735,7 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
         # Renderizar cenas no mesmo tempo do audio; o cache de voz e preservado.
         if len(sources) == 1:
             # Caminho antigo preservado para os manifests do V001.
+            filter_graph, video_label = graph_for_clip(gammas[0])
             run(['ffmpeg','-hide_banner','-loglevel','error','-y','-stream_loop','-1',
                  '-i',sources[0],'-t',f'{duration:.4f}','-filter_complex',filter_graph,
                  '-map',video_label,'-an','-c:v','libx264','-preset','ultrafast','-crf','24',
@@ -687,23 +744,59 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
             # Cada clipe recebe uma parcela dos quadros da cena. A duracao da
             # narracao permanece intocada, assim como os timestamps das legendas.
             counts = clip_frame_counts(duration, fps, len(sources))
+            # Dissolucao opcional, sem alterar o total de quadros nem o audio.
+            # Os clipes recebem quadros extras para compensar a sobreposicao.
+            fade_frames = round(args.transicao_segundos * fps)
+            if fade_frames and min(counts) <= fade_frames:
+                raise ValueError(f'Cena {index}: transicao longa demais para os clipes')
             segments = []
             for clip_no, (source, frames) in enumerate(zip(sources, counts), 1):
                 segment = temp / f'cena_{index:02}_clipe_{clip_no:02}.mp4'
+                filter_graph, video_label = graph_for_clip(gammas[clip_no - 1])
+                # Cada segmento exceto o ultimo precisa de quadros extras.
+                output_frames = frames + (fade_frames if clip_no < len(sources) else 0)
                 run(['ffmpeg','-hide_banner','-loglevel','error','-y',
                      '-stream_loop','-1','-i',source,
                      '-filter_complex',filter_graph, '-map',video_label,
-                     '-frames:v',str(frames),'-an','-c:v','libx264',
+                     '-frames:v',str(output_frames),'-an','-c:v','libx264',
                      '-preset','ultrafast','-crf','24','-r',fps,
                      '-pix_fmt','yuv420p',segment])
                 segments.append(segment)
-            clip_list = temp / f'lista_clipes_{index:02}.txt'
-            clip_list.write_text(''.join(
-                "file '" + str(segment.resolve()).replace('\\', '/') + "'\n"
-                for segment in segments), encoding='utf-8')
-            run(['ffmpeg','-hide_banner','-loglevel','error','-y',
-                 '-f','concat','-safe','0','-i',clip_list,
-                 '-c','copy',out])
+            if fade_frames:
+                # xfade exige entradas com mesma resolucao, FPS e timebase.
+                # O enquadramento ja padronizou resolucao e FPS.
+                fade_duration = fade_frames / fps
+                inputs = []
+                for segment in segments:
+                    inputs += ['-i', segment]
+                filters = [f'[{i}:v]fps={fps},settb=AVTB,setpts=N/({fps}*TB),fps={fps},format=yuv420p[v{i}]'
+                           for i in range(len(segments))]
+                current = 'v0'
+                elapsed_frames = counts[0]
+                for i in range(1, len(segments)):
+                    output_label = f'mix{i}'
+                    offset = elapsed_frames / fps
+                    filters.append(
+                        f'[{current}][v{i}]xfade=transition=fade:'
+                        f'duration={fade_duration:.9f}:offset={offset:.9f}[{output_label}]'
+                    )
+                    current = output_label
+                    elapsed_frames += counts[i]
+                run(['ffmpeg','-hide_banner','-loglevel','error','-y',
+                     *inputs,'-filter_complex',';'.join(filters),'-map',f'[{current}]',
+                     '-frames:v',str(sum(counts)),'-an','-c:v','libx264',
+                     '-preset','ultrafast','-crf','24','-r',fps,
+                     '-pix_fmt','yuv420p',out])
+                print(f'Cena {index}: dissolucao de {fade_duration:.3f}s '
+                      f'entre {len(sources)} clipes', flush=True)
+            else:
+                clip_list = temp / f'lista_clipes_{index:02}.txt'
+                clip_list.write_text(''.join(
+                    "file '" + str(segment.resolve()).replace('\\', '/') + "'\n"
+                    for segment in segments), encoding='utf-8')
+                run(['ffmpeg','-hide_banner','-loglevel','error','-y',
+                     '-f','concat','-safe','0','-i',clip_list,
+                     '-c','copy',out])
             print(f'Cena {index}: {len(sources)} clipes distribuidos em '
                   f'{sum(counts)} quadros ({fps} fps)', flush=True)
         outputs.append(out)
@@ -745,6 +838,10 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
     completed_steps += 1
     show_progress(completed_steps, total_steps, 'Legendas preparadas')
     suffix = f'_{nome_teste}' if nome_teste else ''
+    if args.normalizar_brilho:
+        suffix += '_brilho_padronizado'
+    if args.transicao_segundos > 0:
+        suffix += f'_transicao_{round(args.transicao_segundos * 1000):03d}ms'
     target = dest / (f'TechMind_Wealth_{manifest.get("video", args.video)}_'
                      f'{"legendado" if subtitles_enabled else "narrado"}_{w}x{h}{suffix}.mp4')
     video_filter = ['-vf', 'ass=legendas.ass'] if subtitles_enabled else []

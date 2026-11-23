@@ -1,0 +1,72 @@
+{
+  "projeto": "TechMind Wealth",
+  "video": "V003",
+  "uso": "Validar direitos e adequacao visual dos clipes antes de publicar",
+  "cenas": [
+    {
+      "pasta": "Cena_01_Abertura",
+      "duracao_alvo": 7,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A inteligência artificial está transformando diversas profissões. E três delas já estão passando por mudanças importantes.",
+        "en-US": "Artificial intelligence is transforming many professions. And three of them are already undergoing major changes."
+      },
+      "arquivos": [
+        "clipe_01.mp4",
+        "clipe_02.mp4"
+      ]
+    },
+    {
+      "pasta": "Cena_02_Desenvolvimento",
+      "duracao_alvo": 15,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A primeira é o desenvolvimento de software. Ferramentas de inteligência artificial ajudam programadores a escrever código, identificar erros e acelerar tarefas. Mas revisar e compreender o resultado continua sendo essencial.",
+        "en-US": "The first is software development. Artificial intelligence tools help programmers write code, identify errors, and speed up tasks. But reviewing and understanding the results remains essential."
+      },
+      "arquivos": [
+        "clipe_01.mp4",
+        "clipe_02.mp4"
+      ]
+    },
+    {
+      "pasta": "Cena_03_Analise_Dados",
+      "duracao_alvo": 14,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A segunda é a análise de dados. A inteligência artificial facilita a identificação de padrões e a interpretação de grandes volumes de informação. Com isso, profissionais podem dedicar mais tempo à análise e às decisões.",
+        "en-US": "The second is data analysis. Artificial intelligence makes it easier to identify patterns and interpret large volumes of information. This allows professionals to spend more time on analysis and decisions."
+      },
+      "arquivos": [
+        "clipe_01.mp4",
+        "clipe_02.mp4"
+      ]
+    },
+    {
+      "pasta": "Cena_04_Marketing",
+      "duracao_alvo": 15,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A terceira é o marketing digital. Ferramentas de inteligência artificial auxiliam na criação de conteúdo, na análise do público e na personalização de campanhas. A estratégia e a avaliação dos resultados continuam dependendo das pessoas.",
+        "en-US": "The third is digital marketing. Artificial intelligence tools help create content, analyze audiences, and personalize campaigns. Strategy and evaluating results still depend on people."
+      },
+      "arquivos": [
+        "clipe_01.mp4",
+        "clipe_02.mp4"
+      ]
+    },
+    {
+      "pasta": "Cena_05_Encerramento",
+      "duracao_alvo": 7,
+      "enquadramento": "hybrid",
+      "narracao": {
+        "pt-BR": "A tecnologia está mudando a maneira de trabalhar. E aprender a utilizá-la pode abrir novas oportunidades profissionais.",
+        "en-US": "Technology is changing how people work. And learning to use it can open up new career opportunities."
+      },
+      "arquivos": [
+        "clipe_01.mp4",
+        "clipe_02.mp4"
+      ]
+    }
+  ]
+}

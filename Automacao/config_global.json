@@ -56,7 +56,8 @@
     "processamento_legendas": {
       "remover_ponto_final": true,
       "divisao_semantica": true
-    }
+    },
+    "atraso_exibicao_segundos": 0.5
   },
   "movimento_visual": {
     "ativado": true,
@@ -68,8 +69,10 @@
     "modo": "revisao",
     "limite_palavras_frase": 23,
     "aprovacao_obrigatoria": true,
-    "alterar_manifest_original": false,
-    "gerar_sugestoes_automaticas": true,
-    "maximo_sugestoes_por_cena": 12
+    "alterar_manifest_original": false
+  },
+  "transicoes": {
+    "tipo": "dissolucao",
+    "duracao_segundos": 0.0
   }
 }
