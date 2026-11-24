@@ -1,0 +1,19 @@
+{
+  "canal": {
+    "prefixo": "Despertar_Pela_Palavra",
+    "diretorio": "03_Videos_Biblicos"
+  },
+  "enquadramento_padrao": "blur",
+  "audio": {
+    "velocidade_narracao": 0.95
+  },
+  "legendas": {
+    "cor_fundo_animada": "#493321"
+  },
+  "movimento_visual": {
+    "zoom_maximo": 1.025
+  },
+  "transicoes": {
+    "duracao_segundos": 0.4
+  }
+}

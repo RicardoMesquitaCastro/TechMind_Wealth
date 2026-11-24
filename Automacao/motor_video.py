@@ -564,8 +564,22 @@ def make_voice(scene, index, audio_cfg, temp):
     return output, words, duration
 
 
+def merge_config(base, override):
+    result = dict(base)
+    for key, value in override.items():
+        result[key] = merge_config(result[key], value) if isinstance(value, dict) and isinstance(result.get(key), dict) else value
+    return result
+
+
+def media_input(source, fps):
+    if source.suffix.lower() in ('.jpg', '.jpeg', '.png'):
+        return ['-loop', '1', '-framerate', str(fps), '-i', source]
+    return ['-stream_loop', '-1', '-i', source]
+
+
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument('--perfil', default='techmind_wealth')
     parser.add_argument('--video', default='V001_3_Tecnologias_Trabalho')
     parser.add_argument('--width', type=int, default=1080)
     parser.add_argument('--fps', type=int, default=24)
@@ -580,11 +594,18 @@ def main():
     args = parser.parse_args()
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         raise SystemExit('FFmpeg nao encontrado no PATH.')
-    if args.width % 2:
+    if args.width <= 0 or args.fps <= 0 or args.width % 2 or (args.width * 16 // 9) % 2:
         raise SystemExit('Largura deve ser par.')
-    project = ROOT / '02_Videos' / args.video
+    global_cfg = json.loads((HERE / 'config_global.json').read_text(encoding='utf-8-sig'))
+    if not re.fullmatch(r'[a-zA-Z0-9_-]+', args.perfil):
+        parser.error('Nome de perfil invalido')
+    profile_path = HERE / 'perfis' / (args.perfil + '.json')
+    if profile_path.is_file():
+        global_cfg = merge_config(global_cfg, json.loads(profile_path.read_text(encoding='utf-8-sig')))
+    elif args.perfil != 'techmind_wealth':
+        parser.error(f'Perfil nao encontrado: {profile_path}')
+    project = ROOT / global_cfg.get('canal', {}).get('diretorio', '02_Videos') / args.video
     manifest = json.loads((project / 'manifest.json').read_text(encoding='utf-8-sig'))
-    global_cfg = json.loads((HERE / 'config_global.json').read_text(encoding='utf-8'))
     if args.transicao_segundos is None:
         args.transicao_segundos = float(global_cfg.get('transicoes', {}).get('duracao_segundos', 0.20))
     if not 0.0 <= args.transicao_segundos <= 1.0:
@@ -747,8 +768,7 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
         if len(sources) == 1:
             # Caminho antigo preservado para os manifests do V001.
             filter_graph, video_label = graph_for_clip(gammas[0])
-            run(['ffmpeg','-hide_banner','-loglevel','error','-y','-stream_loop','-1',
-                 '-i',sources[0],'-t',f'{duration:.4f}','-filter_complex',filter_graph,
+            run(['ffmpeg','-hide_banner','-loglevel','error','-y',*media_input(sources[0], fps),'-t',f'{duration:.4f}','-filter_complex',filter_graph,
                  '-map',video_label,'-an','-c:v','libx264','-preset','ultrafast','-crf','24',
                  '-r',fps,'-pix_fmt','yuv420p',out])
         else:
@@ -767,7 +787,7 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
                 # Cada segmento exceto o ultimo precisa de quadros extras.
                 output_frames = frames + (fade_frames if clip_no < len(sources) else 0)
                 run(['ffmpeg','-hide_banner','-loglevel','error','-y',
-                     '-stream_loop','-1','-i',source,
+                     *media_input(source, fps),
                      '-filter_complex',filter_graph, '-map',video_label,
                      '-frames:v',str(output_frames),'-an','-c:v','libx264',
                      '-preset','ultrafast','-crf','24','-r',fps,
@@ -853,7 +873,7 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
         suffix += '_brilho_padronizado'
     if args.transicao_segundos > 0:
         suffix += f'_transicao_{round(args.transicao_segundos * 1000):03d}ms'
-    target = dest / (f'TechMind_Wealth_{manifest.get("video", args.video)}_'
+    target = dest / (f'{global_cfg.get("canal", {}).get("prefixo", "TechMind_Wealth")}_{manifest.get("video", args.video)}_'
                      f'{"legendado" if subtitles_enabled else "narrado"}_{w}x{h}{suffix}.mp4')
     video_filter = ['-vf', 'ass=legendas.ass'] if subtitles_enabled else []
     run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',

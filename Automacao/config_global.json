@@ -74,5 +74,9 @@
   "transicoes": {
     "tipo": "dissolucao",
     "duracao_segundos": 0.0
+  },
+  "canal": {
+    "prefixo": "TechMind_Wealth",
+    "diretorio": "02_Videos"
   }
 }
