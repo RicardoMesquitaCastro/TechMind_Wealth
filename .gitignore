@@ -1,6 +1,43 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Segredos e configuracoes locais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# Arquivos temporarios
+_temporarios/
+*.log
+.cache/
+
+# Midias
+*.mp4
+*.mov
+*.mkv
+*.mp3
+*.wav
+*.m4a
+
+# Diretorios de producao
+02_Cenas/
+06_Exportacao_Final/
+
 # Backups locais
 backup_*/
 *_backup/
+
+# Testes locais
+techmind_testes/
+*_copy.py
+* copy.py
+Automacao/teste_t084_t100.py
 
 # Amostras de testes de voz
 Automacao/amostras_prosodia/
@@ -16,3 +53,7 @@ Automacao/TechMind_Wealth_*.vtt
 # Relatorios gerados automaticamente
 **/relatorio_selecao_clipes.json
 **/resultado_testes_otimizador.json
+
+# Arquivos de sistema
+.DS_Store
+Thumbs.db
