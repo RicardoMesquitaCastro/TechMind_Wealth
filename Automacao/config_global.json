@@ -78,5 +78,12 @@
   "canal": {
     "prefixo": "TechMind_Wealth",
     "diretorio": "02_Videos"
-  }
+  },
+  "musical": {
+ "sincronizar_imagens_com_musica": true,
+  "duracao_imagem_segundos": 2.0,
+  "transicao_visual_segundos": 0.2,
+  "sincronizar_inicio_musical": true,
+  "preservar_tempo_texto": true
+}
 }

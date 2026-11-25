@@ -1,0 +1,60 @@
+{
+  "video": "B003_O_Caminho_do_Perdao",
+  "modo": "musical",
+  "musical": {
+    "arquivo": "trilha_sonora.mp3",
+    "inicio_segundos": 0
+  },
+  "cenas": [
+    {
+      "pasta": "Cena_01",
+      "arquivo": "foto_01.jpg",
+      "duracao_segundos": 6,
+      "texto": "Guardar os próprios erros em silêncio pode dificultar a paz interior.",
+      "referencia": "Salmo 32:3–4",
+      "pesquisa_imagem": "dark misty forest path"
+    },
+    {
+      "pasta": "Cena_02",
+      "arquivo": "foto_01.jpg",
+      "duracao_segundos": 6,
+      "texto": "Deus acolhe um coração arrependido.",
+      "referencia": "Salmo 51:17",
+      "pesquisa_imagem": "soft rain on window contemplative"
+    },
+    {
+      "pasta": "Cena_03",
+      "arquivo": "foto_01.jpg",
+      "duracao_segundos": 6,
+      "texto": "Reconhecer os próprios erros diante de Deus abre o caminho para o perdão.",
+      "referencia": "Salmo 32:5",
+      "pesquisa_imagem": "golden sunlight breaking through dark clouds"
+    },
+    {
+      "pasta": "Cena_04",
+      "arquivo": "foto_01.jpg",
+      "duracao_segundos": 6,
+      "texto": "Confessar os próprios pecados é um passo em direção ao perdão de Deus.",
+      "referencia": "1 João 1:9",
+      "pesquisa_imagem": "open Bible warm natural sunlight"
+    },
+    {
+      "pasta": "Cena_05",
+      "arquivo": "foto_01.jpg",
+      "duracao_segundos": 6,
+      "texto": "O perdão de Deus abre caminho para um novo começo.",
+      "referencia": "Isaías 43:25",
+      "pesquisa_imagem": "golden sunrise mountain valley"
+    },
+    {
+      "pasta": "Cena_06",
+      "arquivo": "foto_01.jpg",
+      "duracao_segundos": 5,
+      "texto": "Por meio da fé em Jesus Cristo, encontramos paz com Deus.",
+      "referencia": "Romanos 5:1",
+      "pesquisa_imagem": "peaceful lake warm morning sunlight",
+      "pergunta_encerramento": "Despertar pela Palavra",
+      "duracao_pergunta_encerramento": 2
+    }
+  ]
+}

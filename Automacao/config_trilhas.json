@@ -1,0 +1,4 @@
+{
+  "categorias": {"introspeccao": ["reflective piano", "slow piano", "solo piano"], "arrependimento": ["melancholic piano", "sad piano", "slow instrumental"], "esperanca": ["hopeful piano", "uplifting piano", "inspiring instrumental"], "superacao": ["inspiring piano", "cinematic piano", "instrumental"], "serenidade": ["peaceful piano", "soft piano", "calm instrumental"], "adoracao": ["sacred instrumental", "worship piano", "organ instrumental"]},
+  "intervalo_segundos": 5, "cache_dias": 30, "max_consultas": 3, "max_candidatas": 3, "max_bytes": 30000000, "duracao_padrao": 32, "lufs": -16, "fade_in": 1.5, "fade_out": 2.5, "user_agent": "DespertarPelaPalavra/1.0 (local music research; Wikimedia Commons)"
+}

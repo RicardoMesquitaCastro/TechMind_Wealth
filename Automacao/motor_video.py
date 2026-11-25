@@ -591,6 +591,7 @@ def main():
                         help='Normaliza moderadamente o brilho por cena usando relatorio_selecao_clipes.json.')
     parser.add_argument('--transicao-segundos', type=float, default=None,
                         help='Sobrescreve a duracao global da dissolucao (0 = corte direto). Padrao: config_global.json.')
+    parser.add_argument('--sem-musica', action='store_true', help='Previa silenciosa do modo musical.')
     args = parser.parse_args()
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         raise SystemExit('FFmpeg nao encontrado no PATH.')
@@ -610,6 +611,10 @@ def main():
         args.transicao_segundos = float(global_cfg.get('transicoes', {}).get('duracao_segundos', 0.20))
     if not 0.0 <= args.transicao_segundos <= 1.0:
         parser.error('--transicao-segundos deve estar entre 0 e 1.0')
+    if manifest.get('modo') == 'musical':
+        from motor_musical import render_musical
+        render_musical(args, project, manifest, global_cfg, scene_sources)
+        return
     if args.elevenlabs_voz:
         global_cfg['audio']['provedor'] = 'elevenlabs'
         global_cfg['audio'].setdefault('elevenlabs', {})['voz_id'] = args.elevenlabs_voz

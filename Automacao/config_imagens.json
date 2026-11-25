@@ -1,0 +1,101 @@
+{
+  "modelo": "openai/clip-vit-base-patch32",
+  "similaridade_minima": 0.23,
+  "similaridade_essencial": 0.2,
+  "margem_negativa": 0.015,
+  "candidatos_para_ranking": 1,
+  "negativos": [
+    "a person posing in lingerie",
+    "nudity or sexualized photography",
+    "a building facade or museum entrance",
+    "a photo with a prominent watermark or logo",
+    "a scanned document or illustration"
+  ],
+  "temas": {
+    "Dark misty forest path": {
+      "essenciais": [
+        "a path through a forest"
+      ],
+      "alternativas": [
+        "misty forest path",
+        "misty forest",
+        "forest path",
+        "foggy woodland"
+      ]
+    },
+    "Rain drops on window": {
+      "essenciais": [
+        "water droplets on window glass"
+      ],
+      "alternativas": [
+        "rainy window",
+        "rainy street",
+        "raindrops on glass",
+        "rain on glass"
+      ]
+    },
+    "Open Bible warm sunlight": {
+      "essenciais": [
+        "an open Bible book with visible pages"
+      ],
+      "alternativas": [
+        "open Bible",
+        "Bible pages",
+        "Bible on table"
+      ]
+    },
+    "Sun rays mountain valley": {
+      "essenciais": [
+        "mountain valley landscape",
+        "sunlight over mountains"
+      ],
+      "alternativas": [
+        "sunlight mountain valley",
+        "mountain sunrise",
+        "sunlit mountains",
+        "mountain valley"
+      ]
+    }
+  },
+  "intervalo_requisicoes_seg": 5,
+  "pausa_429_seg": 3600,
+  "max_miniaturas_por_cena": 20,
+  "tentativas_504": 2,
+  "espera_504_seg": 30,
+  "resolucoes_video": [
+    [
+      1080,
+      1920
+    ],
+    [
+      720,
+      1280
+    ],
+    [
+      540,
+      960
+    ]
+  ],
+  "fornecedores": [
+    "commons"
+  ],
+  "intervalos": {
+    "wikimedia": 5,
+    "api.openverse.org": 5
+  },
+  "cache_horas": 168,
+  "openverse_max_pesquisas": 6,
+  "openverse_tentativas": 3,
+  "openverse_espera": 30,
+  "openverse_pausa": 900,
+  "commons_miniatura": 330,
+  "commons_aquisicao": 1920,
+  "commons_filtro_dimensoes": false,
+  "max_requisicoes_por_minuto": {
+    "wikimedia": 20
+  },
+  "commons_max_pesquisas": 6,
+  "intervalo_minimo": 3,
+  "intervalo_maximo": 30,
+  "miniaturas_por_pagina": 4
+}

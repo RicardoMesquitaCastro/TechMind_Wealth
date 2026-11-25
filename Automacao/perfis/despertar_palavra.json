@@ -15,5 +15,112 @@
   },
   "transicoes": {
     "duracao_segundos": 0.4
+  },
+  "musical": {
+    "enquadramento": "sem_cortes",
+    "desfoque_sigma": 12,
+    "legenda_transparente": true,
+    "legenda_serifada": true,
+    "fonte_versiculo": "Cormorant Garamond",
+    "tamanho_versiculo": 72,
+    "cor_linha": "&H0033BDE8&",
+    "legenda_referencia_v2": true,
+    "duracao_imagem_segundos": 2,
+    "transicao_visual_segundos": 0.1,
+    "sincronizar_imagens_com_musica": true,
+    "imagens_extras_inicio": 1,
+    "janela_sincronizacao_segundos": 0.48,
+    "fade_audio_inicio_segundos": 0.05,
+    "fade_video_inicio_segundos": 0.1,
+    "suavizacao_borda_px": 120,
+    "estetica_biblica": true,
+    "fonte_auxiliar": "Cardo",
+    "fonte_referencia": "Cormorant Garamond",
+    "cor_texto": "#FFFFFF",
+    "cor_dourada": "#D4AF37",
+    "opacidade_sombra": 0.95,
+    "contorno_legenda": 2.5,
+    "distancia_sombra": 3,
+    "desfoque_sombra": 3,
+    "comprimento_linha": 640,
+    "espessura_linha": 4,
+    "opacidade_linha": 0.9,
+    "tamanho_referencia": 54,
+    "assinatura_fixa": true,
+    "tamanho_assinatura": 24,
+    "opacidade_assinatura": 0.55,
+    "altura_assinatura": 1788,
+    "peso_versiculo": 600,
+    "referencia_italico": true
+  },
+  "identidade_visual": {
+    "id": "PIV-001",
+    "idioma_pesquisa": "en",
+    "estetica": "realistic cinematic photography",
+    "iluminacao": "natural light",
+    "orientacao": "vertical",
+    "proporcao": "9:16",
+    "resolucao_preferencial": {
+      "largura": 1080,
+      "altura": 1920
+    },
+    "modelo_pesquisa": "{elemento_visual} {atmosfera_emocional} {tipo_iluminacao} realistic cinematic photography vertical",
+    "catalogo_emocional": {
+      "culpa": [
+        "dark misty forest",
+        "shadows",
+        "rain on window"
+      ],
+      "medo": [
+        "foggy unknown path"
+      ],
+      "solidao": [
+        "empty road",
+        "distant horizon"
+      ],
+      "angustia": [
+        "storm clouds",
+        "rough ocean"
+      ],
+      "reflexao": [
+        "quiet window",
+        "still lake",
+        "mountains"
+      ],
+      "arrependimento": [
+        "gentle rain",
+        "quiet path"
+      ],
+      "perdao": [
+        "sunlight breaking through clouds"
+      ],
+      "fe": [
+        "open Bible on rustic wooden table",
+        "illuminated path"
+      ],
+      "esperanca": [
+        "golden sunrise",
+        "sun rays over valley"
+      ],
+      "paz": [
+        "calm lake",
+        "quiet meadow"
+      ],
+      "liberdade": [
+        "open horizon",
+        "mountain landscape"
+      ],
+      "transformacao": [
+        "darkness to golden light"
+      ]
+    },
+    "regras": {
+      "evitar_repeticao": true,
+      "evitar_texto": true,
+      "evitar_marcas_dagua": true,
+      "exigir_verificacao_licenca_comercial": true,
+      "preservar_coerencia_emocional": true,
+      "progressao_escuridao_luz_quando_coerente": true
+    }
   }
 }
