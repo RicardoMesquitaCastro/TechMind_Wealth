@@ -76,6 +76,22 @@
     "peso_versiculo": 400,
     "referencia_italico": true
   },
+  "compatibilidade_visual": {
+    "clip": true,
+    "priorizar": [
+      "contemplative nature", "mountain landscape", "peaceful lake",
+      "open Bible", "Christian prayer", "quiet reflection", "natural light"
+    ],
+    "sinalizar": [
+      "smoking tobacco", "cigarette smoking", "tobacco pipe",
+      "Buddhist monk", "Buddha statue", "Zen meditation", "Hindu deity"
+    ],
+    "negativos_clip": [
+      "a person smoking tobacco or a cigarette",
+      "a Buddhist monk or a statue of Buddha in a temple",
+      "a Hindu deity in a ritual setting"
+    ]
+  },
   "identidade_visual": {
     "id": "PIV-001",
     "idioma_pesquisa": "en",

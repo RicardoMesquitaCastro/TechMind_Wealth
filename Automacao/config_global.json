@@ -2,6 +2,21 @@
   "producao_modular": {
     "duracao_curto_segundos": 11
   },
+  "coleta_visual": {
+    "intervalo_requisicoes_segundos": 5,
+    "pausa_429_segundos": 3600,
+    "max_retentativas_429": 2,
+    "max_tentativas_completo": 120,
+    "indisponibilidade_variante_segundos": 86400,
+    "retomada_automatica": true,
+    "cache_pesquisa_segundos": 86400,
+    "provedores": {}
+  },
+  "compatibilidade_visual": {
+    "clip": false,
+    "priorizar": [],
+    "sinalizar": []
+  },
   "capa": {
     "ativada": false,
     "tempo_segundos": 0.5
