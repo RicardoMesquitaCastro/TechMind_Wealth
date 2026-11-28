@@ -1,6 +1,6 @@
 import argparse, json, pathlib, time, urllib.request, urllib.parse, urllib.error, hashlib, subprocess, shutil, re, html
+from configuracao import resolver_projeto
 BASE = pathlib.Path(__file__).resolve().parent
-ROOT = BASE.parent
 LIB = BASE / 'biblioteca_musical'
 CFG = json.loads((BASE / 'config_trilhas.json').read_text(encoding='utf-8'))
 CAT = LIB / 'catalogo.json'
@@ -43,16 +43,37 @@ def convert(src,dst,seconds=None):
     cmd+=['-ar','44100','-c:a','libmp3lame','-b:a','192k',str(dst)]
     subprocess.run(cmd,check=True)
 
+def localizar_projeto(video, perfil=None):
+    if perfil is not None:
+        project = resolver_projeto(perfil, video)
+        if not (project / 'manifest.json').is_file():
+            raise FileNotFoundError(f'Manifest nao encontrado: {project}')
+        return project
+
+    projects = []
+    for candidate in ('despertar_palavra', 'techmind_wealth'):
+        try:
+            project = resolver_projeto(candidate, video)
+        except FileNotFoundError:
+            continue
+        if (project / 'manifest.json').is_file() and project not in projects:
+            projects.append(project)
+    if len(projects) != 1:
+        raise ValueError('Projeto ausente ou ambiguo.')
+    return projects[0]
+
+
 def main():
-    a=argparse.ArgumentParser(); a.add_argument('--video',required=True); a.add_argument('--categoria',default='introspeccao',choices=CFG['categorias']); a.add_argument('--duracao',type=float,default=CFG['duracao_padrao']); a.add_argument('--aprovar'); a.add_argument('--reprovar'); a.add_argument('--listar',action='store_true'); a.add_argument('--substituir',action='store_true'); args=a.parse_args()
-    if pathlib.Path(args.video).name!=args.video or args.video in ('.','..'): a.error('Informe apenas o nome do video.')
+    a=argparse.ArgumentParser(); a.add_argument('--video',required=True); a.add_argument('--categoria',default='introspeccao',choices=CFG['categorias']); a.add_argument('--duracao',type=float,default=CFG['duracao_padrao']); a.add_argument('--aprovar'); a.add_argument('--reprovar'); a.add_argument('--listar',action='store_true'); a.add_argument('--substituir',action='store_true'); a.add_argument('--perfil'); args=a.parse_args()
     if args.duracao<=0: a.error('Duracao invalida.')
+    try:
+        project = localizar_projeto(args.video, args.perfil)
+    except (ValueError, FileNotFoundError) as exc:
+        a.error(str(exc))
     for d in [*CFG['categorias'],'_pendentes','_reprovadas','_cache']: (LIB/d).mkdir(parents=True,exist_ok=True)
     if not CAT.exists(): save(CAT,{})
     catalog=json.loads(CAT.read_text(encoding='utf-8'))
-    projects=[ROOT/d/args.video for d in ('03_Videos_Biblicos','02_Videos') if (ROOT/d/args.video/'manifest.json').is_file()]
-    if len(projects)!=1: raise RuntimeError('Projeto ausente ou ambiguo.')
-    audio=projects[0]/'03_Audio'; audio.mkdir(exist_ok=True); dest=audio/'trilha_sonora.mp3'
+    audio=project/'03_Audio'; audio.mkdir(exist_ok=True); dest=audio/'trilha_sonora.mp3'
     if args.listar:
         for k,v in catalog.items(): print(k,v['status'],v['titulo'],v['fonte'],v['arquivo'])
         return

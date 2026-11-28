@@ -3,6 +3,9 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.virtualenv/
+virtualenv/
+env/
 
 # Segredos e configuracoes locais
 .env
@@ -11,11 +14,22 @@ venv/
 *.pem
 *.key
 credentials.json
+service-account.json
+service_account.json
+*.pfx
+*.p12
 
 # Arquivos temporarios
 _temporarios/
 *.log
 .cache/
+_cache/
+.cache_api/
+.cache_pixabay_pesquisa/
+cache_imagens*/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 
 # Midias
 *.mp4

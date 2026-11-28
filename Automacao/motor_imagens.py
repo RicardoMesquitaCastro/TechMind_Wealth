@@ -327,21 +327,28 @@ def padronizar(project, scenes, review=None):
     print('  Resolucao uniforme:',*size)
 
 from plano_visual import plano
+from configuracao import carregar_configuracao, resolver_diretorio_canal, resolver_projeto
+
+PERFIS_POR_CANAL = {'03_Videos_Biblicos': 'despertar_palavra', '02_Videos': 'techmind_wealth'}
 
 def run(args):
     from validador_visual import ValidadorVisual
     validator = None
-    base=ROOT/args.canal; used=set(); hashes=set(); failures=[]
+    canal = getattr(args, 'canal', None)
+    perfil = getattr(args, 'perfil', None) or PERFIS_POR_CANAL.get(canal, 'despertar_palavra')
+    cfg = carregar_configuracao(perfil)
+    base = resolver_diretorio_canal(perfil, cfg=cfg)
+    if canal and base != (ROOT / canal).resolve():
+        raise ValueError('--perfil e --canal apontam para canais diferentes')
+    projects = [resolver_projeto(perfil, video, cfg=cfg) for video in args.video]
+    used=set(); hashes=set(); failures=[]
     for meta in base.glob('*/02_Cenas/*/origem_imagens.json'):
         p=json.loads(meta.read_text(encoding='utf-8')); used.add((p.get('provider','pexels'),str(p.get('id',p.get('pexels_id'))))); used.add(p.get('source_url')); hashes.add(p.get('sha256'))
-    for video in args.video:
-        project=(base/video).resolve()
-        if project.parent!=base.resolve(): raise ValueError('Nome de video invalido')
+    for video, project in zip(args.video, projects):
         manifest=json.loads((project/'manifest.json').read_text(encoding='utf-8-sig'))
         settings={}
-        if args.canal=='03_Videos_Biblicos' and manifest.get('modo')=='musical':
-            settings=json.loads((ROOT/'Automacao/perfis/despertar_palavra.json').read_text(encoding='utf-8-sig')).get('musical',{})
-            settings.update(manifest.get('musical',{}))
+        if manifest.get('modo')=='musical':
+            settings={**cfg.get('musical',{}), **manifest.get('musical',{})}
         scenes,groups=plano(manifest,settings)
         print('Plano visual:',len(scenes),'imagens; IDs originais preservados')
         review_path=project/'revisao_imagens.json'
@@ -494,7 +501,8 @@ def run(args):
 CONFIG = json.loads(Path(__file__).with_name("config_imagens.json").read_text(encoding="utf-8"))
 
 def main():
-    parser=argparse.ArgumentParser(); parser.add_argument('--video',nargs='+',required=True); parser.add_argument('--canal',choices=['03_Videos_Biblicos','02_Videos'],default='03_Videos_Biblicos'); parser.add_argument('--provider',choices=['auto','openverse','commons'],default='auto'); parser.add_argument('--cena',type=int); parser.add_argument('--min-width',type=int,default=1080); parser.add_argument('--min-height',type=int,default=1920)
+    parser=argparse.ArgumentParser(); parser.add_argument('--video',nargs='+',required=True); parser.add_argument('--canal',choices=PERFIS_POR_CANAL); parser.add_argument('--provider',choices=['auto','openverse','commons'],default='auto'); parser.add_argument('--cena',type=int); parser.add_argument('--min-width',type=int,default=1080); parser.add_argument('--min-height',type=int,default=1920)
+    parser.add_argument('--perfil', help='Perfil do canal (padrão: despertar_palavra)')
     parser.add_argument('--commons-pages',type=int,choices=range(1,11),default=2)
     parser.add_argument('--search-pages',type=int,choices=range(1,11),default=3)
     parser.add_argument('--somente-validar',action='store_true')

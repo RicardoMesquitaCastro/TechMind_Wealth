@@ -1,4 +1,8 @@
 {
+  "capa": {
+    "ativada": false,
+    "tempo_segundos": 0.5
+  },
   "enquadramento_padrao": "hybrid",
   "escala_hibrida": 1.95,
   "suavizacao_borda_px": 120,

@@ -18,8 +18,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-ROOT = Path(__file__).resolve().parent.parent
-VIDEOS = ROOT / '02_Videos'
+from configuracao import PERFIL_PADRAO, resolver_projeto
 API = 'https://api.pexels.com/videos/search'
 QUERIES = {
     'Cena_01_Abertura': ['professional working laptop modern office', 'technology office people computers'],
@@ -105,9 +104,7 @@ def run(args):
     key = os.getenv('PEXELS_API_KEY', '').strip()
     if not key:
         raise RuntimeError('Inclua PEXELS_API_KEY=sua_chave em Automacao/.env (nao compartilhe a chave).')
-    project = (VIDEOS / args.video).resolve()
-    if project.parent != VIDEOS.resolve():
-        raise ValueError('Nome de video invalido')
+    project = resolver_projeto(getattr(args, 'perfil', PERFIL_PADRAO), args.video)
     manifest_path = project / 'manifest.json'
     if not manifest_path.exists():
         raise FileNotFoundError(f'Manifest nao encontrado: {manifest_path}')
@@ -173,7 +170,8 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description='Busca e download assistido de clipes do Pexels')
-    parser.add_argument('--video', required=True, help='Nome da pasta do projeto em 02_Videos')
+    parser.add_argument('--video', required=True, help='Nome da pasta do projeto no canal')
+    parser.add_argument('--perfil', default=PERFIL_PADRAO)
     parser.add_argument('--cena', type=int, help='Processar apenas uma cena (1 a N)')
     args = parser.parse_args()
     try:

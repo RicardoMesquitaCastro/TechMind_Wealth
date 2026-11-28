@@ -1,5 +1,6 @@
 """Plano compartilhado: IDs originais estaveis, extras ao final."""
 import math
+from publicacao import obter_publicacao
 
 def plano(manifest, settings):
     scenes=manifest['cenas']; step=float(settings.get('duracao_imagem_segundos',0))
@@ -16,6 +17,12 @@ def plano(manifest, settings):
     if extra and groups and scenes[0].get("pesquisa_imagem"):
         for _ in range(extra):
             j=len(groups[0])+1; groups[0].append(len(items)); items.append({**scenes[0],"pasta":f"{scenes[0]['pasta']}_Visual_{j:02}"})
+    publicacao = obter_publicacao(manifest)
+    for item in items:
+        item["contexto_publicacao"] = {
+            "titulo": publicacao["titulo"],
+            "descricao": publicacao["descricao"]
+        }
     return items,groups
 
 

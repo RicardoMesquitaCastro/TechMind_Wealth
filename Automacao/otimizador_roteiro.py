@@ -10,8 +10,6 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
 
 
 def read_json(path):
@@ -148,8 +146,11 @@ def analisar_reformulacao(original, proposta):
 
 
 def main():
+    from configuracao import PERFIL_PADRAO, carregar_configuracao, resolver_projeto
+
     p = argparse.ArgumentParser(description='Otimizador de roteiro: sugestões e aprovação humana; sem IA externa.')
     p.add_argument('--video', default='V001_3_Tecnologias_Trabalho')
+    p.add_argument('--perfil', default=PERFIL_PADRAO)
     p.add_argument('--sugerir', action='store_true', help='Gerar relatório JSON e listar alternativas automáticas')
     p.add_argument('--selecionar', type=int, metavar='CENA', help='Registrar sugestão automática de uma cena')
     p.add_argument('--opcao', type=int, metavar='N', help='Número da sugestão para --selecionar')
@@ -160,12 +161,15 @@ def main():
     args = p.parse_args()
     if not re.fullmatch(r'[\w-]+', args.video):
         p.error('Nome de vídeo inválido')
-    project = ROOT / '02_Videos' / args.video
+    try:
+        global_cfg = carregar_configuracao(args.perfil)
+        project = resolver_projeto(args.perfil, args.video, cfg=global_cfg)
+    except (ValueError, FileNotFoundError) as exc:
+        p.error(str(exc))
     manifest_path = project / 'manifest.json'
     if not manifest_path.is_file():
         p.error(f'Manifest não encontrado: {manifest_path}')
     manifest = read_json(manifest_path)
-    global_cfg = read_json(HERE / 'config_global.json') if (HERE / 'config_global.json').exists() else {}
     cfg = global_cfg.get('otimizacao_roteiro', {})
     language = global_cfg.get('audio', {}).get('idioma', 'pt-BR')
     scenes = manifest.get('cenas', [])

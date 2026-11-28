@@ -1,7 +1,10 @@
 """Modo musical reutilizavel, sem chamadas de narracao."""
 import subprocess, math, os, json
 from pathlib import Path
+from motor_capa import gerar_capa
 from plano_visual import plano, duracoes_visuais
+from publicacao import resolver_nome_final
+from estetica_biblica import destacar_divindades
 
 def ff(*args, cwd=None):
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-filter_complex_threads','1',*map(str,args)],check=True,cwd=cwd)
@@ -13,6 +16,9 @@ def render_musical(args, project, manifest, cfg, scene_sources):
     dest=project/'06_Exportacao_Final'; dest.mkdir(exist_ok=True)
     settings={**cfg.get('musical',{}),**manifest.get('musical',{})}
     settings={**settings,**settings.get('ajustes_por_video',{}).get(manifest.get('video',args.video),{}),**manifest.get('musical',{})}
+    # A abertura normal segue o ritmo musical, sem alvo fixo herdado.
+    # Testes explicitos de quantidade ainda podem definir seu proprio alvo.
+    settings.pop("alvo_primeira_transicao", None)
     scenes=manifest['cenas']; frames=[round(float(s['duracao_segundos'])*fps) for s in scenes]
     combinado=os.environ.get("MOTOR_MUSICAL_TESTE_COMBINADO", "").upper()
     automatico=os.environ.get("MOTOR_MUSICAL_AUTO_QUANTIDADE", "0")=="1"
@@ -243,27 +249,137 @@ def render_musical(args, project, manifest, cfg, scene_sources):
         if s.get('pergunta_abertura'):
             split=start+float(s.get('duracao_pergunta_abertura',5))
             if split>=end: raise ValueError('Pergunta de abertura excede a cena')
-            ass+=event((r'{\fn'+settings.get('fonte_auxiliar','Cardo')+'}' if estetica else '')+clean(s['pergunta_abertura']),start,split)
+            abertura = destacar_divindades(
+                s['pergunta_abertura'],
+                settings,
+                clean,
+                s.get('exclusoes_destaque_divino', [])
+            )
+            ass+=event((r'{\fn'+settings.get('fonte_auxiliar','Cardo')+'}' if estetica else '')+abertura,start,split)
             start=split
         finish=end
         if s.get('pergunta_encerramento') and not (estetica and s['pergunta_encerramento'].casefold()=='despertar pela palavra'):
             finish=end-float(s.get('duracao_pergunta_encerramento',5))
             if finish<=start: raise ValueError('Pergunta de encerramento excede a cena')
-        txt=clean(s.get('texto',''))
+        txt = destacar_divindades(
+            s.get('texto', ''),
+            settings,
+            clean,
+            s.get('exclusoes_destaque_divino', [])
+        )
         if s.get('referencia') and serif and settings.get('legenda_referencia_v2'):
             # Separate anchored events keep the rule and reference independent of wrapping.
             ass+=event(r'{\an2\pos(540,1510)\q0'+(r'\b'+str(settings.get('peso_versiculo',0)) if estetica else '')+'}'+txt,start,finish)
             if estetica:
-                length=int(settings.get('comprimento_linha',640)); height=int(settings.get('espessura_linha',4))
-                rgb=settings.get('cor_dourada','#D4AF37'); opacity=float(settings.get('opacidade_linha',.9))
-                # Faixas contiguas com alpha progressivo nas extremidades.
-                for j in range(64):
-                    x=round(j*length/64); x2=round((j+1)*length/64)
-                    strength=min(1,(j+.5)/16,(63.5-j)/16)*opacity
-                    color=cor_ass(rgb,strength)
-                    tags=r'{\an7\pos('+str(540-length//2+x)+r',1535)\bord0\shad0\blur0\1c&H'+color[4:]+r'\1a&H'+color[2:4]+r'&\p1}'
-                    ass+=event(tags+f'm 0 0 l {x2-x} 0 {x2-x} {height} 0 {height}',start,finish)
-                ass+=event(r'{\an8\pos(540,1560)\i'+str(int(bool(settings.get('referencia_italico',False))))+r'\b0\fn'+settings.get('fonte_referencia','Cinzel')+r'\fs'+str(settings.get('tamanho_referencia',54))+r'\1c'+cor_ass(rgb)+r'}'+clean(s['referencia']),start,finish)
+                if settings.get('referencia_linhas_laterais', False):
+                    from PIL import ImageFont
+
+                    fonte_ref = settings.get(
+                        'arquivo_fonte_referencia'
+                    )
+
+                    if not fonte_ref:
+                        raise ValueError(
+                            'Arquivo da fonte de referencia ausente'
+                        )
+
+                    tamanho = int(settings.get(
+                        'tamanho_referencia', 54
+                    ))
+
+                    fonte = ImageFont.truetype(
+                        fonte_ref, tamanho
+                    )
+
+                    largura = math.ceil(
+                        fonte.getlength(s['referencia'])
+                    )
+
+                    gap = int(settings.get(
+                        'espaco_linhas_referencia', 24
+                    ))
+
+                    comprimento = int(settings.get(
+                        'comprimento_linhas_laterais', 90
+                    ))
+
+                    altura = int(settings.get(
+                        'espessura_linhas_laterais', 2
+                    ))
+
+                    centro = 540
+                    metade = math.ceil(largura / 2)
+
+                    esquerda = centro - metade - gap
+                    direita = centro + metade + gap
+
+                    comprimento = min(
+                        comprimento,
+                        esquerda - 100,
+                        980 - direita
+                    )
+
+                    cor = cor_ass(settings.get(
+                        'cor_linhas_laterais', '#FFFFFF'
+                    ))
+
+                    if comprimento > 0:
+                        for x in (
+                            esquerda - comprimento,
+                            direita
+                        ):
+                            tags = (
+                                r'{\an7\pos('
+                                + str(x)
+                                + r',1590)\bord0\shad0\blur0\1c'
+                                + cor
+                                + r'\p1}'
+                            )
+
+                            desenho = (
+                                f'm 0 0 l {comprimento} 0 '
+                                f'{comprimento} {altura} '
+                                f'0 {altura}'
+                            )
+
+                            ass += event(
+                                tags + desenho,
+                                start,
+                                finish
+                            )
+
+                    ass += event(
+                        r'{\an8\pos(540,1560)\i'
+                        + str(int(bool(settings.get(
+                            'referencia_italico', False
+                        ))))
+                        + r'\b0\fn'
+                        + settings.get(
+                            'fonte_referencia',
+                            'Cormorant Garamond'
+                        )
+                        + r'\fs'
+                        + str(tamanho)
+                        + r'\1c'
+                        + cor_ass(settings.get(
+                            'cor_referencia', '#FFFFFF'
+                        ))
+                        + '}'
+                        + clean(s['referencia']),
+                        start,
+                        finish
+                    )
+                else:
+                    length=int(settings.get('comprimento_linha',640)); height=int(settings.get('espessura_linha',4))
+                    rgb=settings.get('cor_dourada','#D4AF37'); opacity=float(settings.get('opacidade_linha',.9))
+                    # Faixas contiguas com alpha progressivo nas extremidades.
+                    for j in range(64):
+                        x=round(j*length/64); x2=round((j+1)*length/64)
+                        strength=min(1,(j+.5)/16,(63.5-j)/16)*opacity
+                        color=cor_ass(rgb,strength)
+                        tags=r'{\an7\pos('+str(540-length//2+x)+r',1535)\bord0\shad0\blur0\1c&H'+color[4:]+r'\1a&H'+color[2:4]+r'&\p1}'
+                        ass+=event(tags+f'm 0 0 l {x2-x} 0 {x2-x} {height} 0 {height}',start,finish)
+                    ass+=event(r'{\an8\pos(540,1560)\i'+str(int(bool(settings.get('referencia_italico',False))))+r'\b0\fn'+settings.get('fonte_referencia','Cinzel')+r'\fs'+str(settings.get('tamanho_referencia',54))+r'\1c'+cor_ass(rgb)+r'}'+clean(s['referencia']),start,finish)
             else:
                 gold=settings.get('cor_linha','&H0033BDE8&')
                 ass+=event(r'{\an7\pos(350,1535)\bord0\shad0\1c'+gold+r'\p1}m 0 0 l 380 0 380 5 0 5',start,finish)
@@ -273,13 +389,18 @@ def render_musical(args, project, manifest, cfg, scene_sources):
                 txt+=r'\N{\i1\fs42}'+clean(s['referencia'])+r'{\i0}'
             if txt: ass+=event(txt,start,finish)
         if s.get('pergunta_encerramento'):
-            closing=clean(s['pergunta_encerramento'])
+            closing = destacar_divindades(
+                s['pergunta_encerramento'],
+                settings,
+                clean,
+                s.get('exclusoes_destaque_divino', [])
+            )
             if estetica and closing.casefold()=='despertar pela palavra': closing=''
             if closing: ass+=event(closing if estetica else closing+r'\N{\i1\fs42}Despertar pela Palavra',finish,end)
         elapsed+=(n-(0 if multi else overlap))/fps
     if estetica and settings.get('assinatura_fixa',True):
-        alpha=cor_ass(settings.get('cor_texto','#FFF8E8'),settings.get('opacidade_assinatura',.4))[2:4]
-        tags=r'{\an2\pos(540,'+str(settings.get('altura_assinatura',1788))+r')\fn'+settings.get('fonte_auxiliar','Cardo')+r'\fs'+str(settings.get('tamanho_assinatura',24))+r'\b0\fsp3\bord0.5\shad1\blur1\alpha&H'+alpha+r'&}'
+        alpha=cor_ass(settings.get('cor_texto','#FFF8E8'),settings.get('opacidade_assinatura_legivel',.95))[2:4]
+        tags=r'{\an2\pos(540,'+str(settings.get('altura_assinatura',1788))+r')\fn'+settings.get('fonte_auxiliar','Cardo')+r'\fs'+str(settings.get('tamanho_assinatura',24))+r'\b0\fsp3\bord1.8\shad2\blur0.5\1c'+cor_ass(settings.get('cor_texto','#FFF8E8'))+r'\1a&H'+alpha+r'&\3c&H000000&\4c&H000000&\3a&H00&\4a&H30&}'
         ass+=f'Dialogue: 1,0:00:00.00,{stamp(total)},Texto,,0,0,0,,'+tags+'DESPERTAR PELA PALAVRA\n'
     (temp/'textos.ass').write_text(ass,encoding='utf-8-sig')
     inputs=[]; filters=[]
@@ -291,7 +412,9 @@ def render_musical(args, project, manifest, cfg, scene_sources):
         if overlap: filters.append(f'[{last}][v{i}]xfade=transition=fade:duration={overlap/fps}:offset={elapsed-overlap/fps}[{label}]')
         else: filters.append(f'[{last}][v{i}]concat=n=2:v=1:a=0[{label}]')
         last=label; elapsed+=(visual_frames[i]-overlap)/fps
-    filters.append(f'[{last}]ass=textos.ass,fade=t=in:d={float(settings.get("fade_video_inicio_segundos",0.5))},fade=t=out:st={max(0,total-1)}:d=1,format=yuv420p[out]')
+    fade_inicio = float(settings.get("fade_video_inicio_segundos", 0.5))
+    fade_inicio_filtro = f",fade=t=in:d={fade_inicio}" if fade_inicio > 0 else ""
+    filters.append(f'[{last}]ass=textos.ass{fade_inicio_filtro},fade=t=out:st={max(0,total-1)}:d=1,format=yuv420p[out]')
     audio=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo'] if args.sem_musica else ['-stream_loop','-1','-ss',str(settings.get('inicio_segundos',0)),'-i',music]
     target=dest/f'{cfg.get("canal",{}).get("prefixo","Video")}_{manifest.get("video",args.video)}_musical_{w}x{h}{"_sem_musica" if args.sem_musica else ""}.mp4'
     if multi and settings.get('sincronizar_imagens_com_musica'):
@@ -308,6 +431,13 @@ def render_musical(args, project, manifest, cfg, scene_sources):
                 target.with_name(target.stem+"_selecao.json").write_text(json.dumps(dict(imagens_abertura=len(groups[0]),imagens_adicionais=extra,deslocamento=delta,pontuacao=score,descartados=descartados),indent=2),encoding="utf-8")
             elif not combinado: target=target.with_name(target.stem+"_OTIMIZADO"+target.suffix)
             target.with_name(target.stem+"_ranking.json").write_text(json.dumps(sorted(ranking,key=lambda r:r['pontuacao']),indent=2),encoding='utf-8')
+        if not (preview or quantidade or deslocamento or combinado or args.sem_musica or otimizar):
+            target = resolver_nome_final(dest, manifest, target)
         target.with_suffix('.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+    if not (multi and settings.get('sincronizar_imagens_com_musica')):
+        if not (preview or quantidade or deslocamento or combinado or args.sem_musica or otimizar):
+            target = resolver_nome_final(dest, manifest, target)
     ff(*inputs,*audio,'-filter_complex',';'.join(filters),'-map','[out]','-map',f'{len(clips)}:a:0','-af',f'volume={settings.get("volume",0.85)},afade=t=in:d={float(settings.get("fade_audio_inicio_segundos",2))},afade=t=out:st={max(0,total-3)}:d=3','-t',min(12,total) if combinado and not completo else min(8,total) if (preview or quantidade or deslocamento) else total,'-c:v','libx264','-threads','2','-preset','veryfast','-crf','22','-c:a','aac','-b:a','192k','-movflags','+faststart',target,cwd=temp)
+    if not (preview or quantidade or deslocamento or combinado or args.sem_musica):
+        gerar_capa(target, cfg)
     print('VIDEO GERADO:',target,flush=True)

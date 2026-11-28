@@ -1,20 +1,27 @@
-TECHMIND WEALTH - PACOTE COMPLETO V001
+TECHMIND WEALTH E DESPERTAR PELA PALAVRA
 
-1) EXTRAIA o ZIP na AREA DE TRABALHO (Desktop), e NAO dentro de V001.
-   A pasta raiz dentro do ZIP se chama TechMind_Wealth.
-   Se ela ja existir no Desktop, escolha MESCLAR as pastas; nao apague arquivos antigos.
-2) Abra Desktop\TechMind_Wealth.
-3) Clique duas vezes em EXECUTAR_V001.bat.
-4) Aguarde: a renderizacao 1080x1920 pode demorar varios minutos.
-5) Veja o MP4 em:
-   02_Videos\V001_3_Tecnologias_Trabalho\06_Exportacao_Final
+1. Abra o PowerShell na pasta raiz TechMind_Wealth.
+2. Confira Python, FFmpeg e FFprobe no PATH. O README.md lista as
+   dependências adicionais por recurso.
+3. Execute o comando do canal desejado:
 
-Se preferir PowerShell, entre na pasta Desktop\TechMind_Wealth e rode:
-  python .\Automacao\motor_video.py --video V001_3_Tecnologias_Trabalho
+   python -B .\Automacao\motor_video.py --perfil techmind_wealth --video V001_3_Tecnologias_Trabalho
+   python -B .\Automacao\motor_video.py --perfil despertar_palavra --video B003_O_Caminho_do_Perdao
 
-O motor aceita enquadramento crop, blur ou hybrid em cada cena do manifest.json.
-A configuracao global fica em Automacao\config_global.json.
-Este pacote gera o TESTE VISUAL com 5 cenas e sem narracao, legendas,
-transicoes ou logo sobreposto. Esses recursos serao integrados posteriormente.
-NAO PUBLIQUE: clipes iStock necessitam licenca e a origem exata de um clipe
-Pexels ainda precisa ser confirmada.
+4. Procure o MP4 e a capa.jpg em 06_Exportacao_Final dentro do projeto.
+   TechMind Wealth fica em 02_Videos e Despertar pela Palavra em
+   03_Videos_Biblicos. A capa padrão usa o quadro de 0,5 s do MP4.
+   Testes de voz e os modos musicais de prévia previstos preservam a capa.
+5. Confira o primeiro quadro, a capa, o áudio e as legendas. No perfil
+   bíblico, o fade de entrada está em zero. Revise as licenças antes
+   de publicar.
+
+A configuração base fica em Automacao\config_global.json. Os arquivos
+em Automacao\perfis sobrescrevem os campos por canal. A obtenção de
+mídia é uma etapa separada da renderização. Consulte o README.md para
+comandos, testes, requisitos e o fluxo entre ChatGPT e Codex.
+
+Guarde chaves em variáveis de ambiente ou no .env local quando o script
+der suporte. Exclua credenciais de diffs e pacotes compartilhados.
+Antes de alterar o projeto, leia o AGENTS.md e obtenha o fa explícito
+para a proposta apresentada.

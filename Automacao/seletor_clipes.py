@@ -12,6 +12,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from configuracao import PERFIL_PADRAO, resolver_projeto
+
 SCENES_DIR = '02_Cenas'
 
 
@@ -88,12 +90,15 @@ def similarity(a,b):
 
 def main():
     parser = argparse.ArgumentParser(description='Análise visual dos clipes de um vídeo TechMind Wealth')
-    parser.add_argument('--video', required=True, help='Nome da pasta em 02_Videos')
+    parser.add_argument('--video', required=True, help='Nome da pasta do projeto no canal')
+    parser.add_argument('--perfil', default=PERFIL_PADRAO)
     parser.add_argument('--raiz', type=Path, help='Raiz do projeto; padrão: pasta acima de Automacao')
     parser.add_argument('--saida', type=Path, help='JSON de saída (padrão: pasta do projeto)')
     args = parser.parse_args()
-    root = (args.raiz or Path(__file__).resolve().parent.parent).resolve()
-    project = root / '02_Videos' / args.video
+    try:
+        project = resolver_projeto(args.perfil, args.video, raiz=args.raiz)
+    except (ValueError, FileNotFoundError) as exc:
+        parser.error(str(exc))
     scenes = project / SCENES_DIR
     if not scenes.is_dir():
         parser.error(f'Pasta de cenas não encontrada: {scenes}')

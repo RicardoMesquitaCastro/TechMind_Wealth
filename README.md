@@ -1,261 +1,111 @@
 # TechMind Wealth
 
-Automação local para produzir vídeos verticais sobre tecnologia, com narração por inteligência artificial, legendas sincronizadas e renderização via FFmpeg.
+Automação local em Python e FFmpeg para vídeos verticais. O perfil **TechMind Wealth** usa o fluxo narrado em 02_Videos/. O perfil **Despertar pela Palavra** usa 03_Videos_Biblicos/ e aciona o fluxo musical quando o manifest define "modo": "musical". O preset de renderização usa 1080 × 1920 a 24 fps.
 
-> **Estado documentado em 20/11/2026.** Este README reúne o trabalho realizado e as decisões tomadas até esta data. A configuração descrita foi conferida na cópia de `config_global.json` e as funcionalidades do motor foram verificadas na cópia disponível de `motor_video.py`. O estado exato dos arquivos locais e do Git deve ser confirmado antes do commit.
+## Diretórios
 
-## 1. Objetivo e vídeo piloto
-
-O projeto **TechMind Wealth** utiliza um fluxo reutilizável para transformar roteiros e clipes em vídeos narrados para plataformas de formato vertical.
-
-O vídeo piloto é **V001 — 3 Tecnologias que Transformam o Trabalho**, no diretório `02_Videos/V001_3_Tecnologias_Trabalho/`. O roteiro aborda inteligência artificial, robótica e computação em nuvem, com uma cena de abertura e três cenas temáticas. O `manifest.json` contém os clipes e as narrações em `pt-BR` e `en-US`; a configuração atual do motor prioriza `pt-BR`.
-
-## 2. Estrutura principal
-
-```text
-TechMind_Wealth/
-├── Automacao/
-│   ├── motor_video.py           # Síntese, legendas e renderização
-│   ├── config_global.json       # Parâmetros globais
-│   ├── teste_vozes.py           # Listagem e testes de vozes (quando presente)
-│   ├── teste_prosodia.py        # Comparações A/B de narração
-│   ├── .env                     # Chave local; NÃO versionar
-│   └── amostras_prosodia/       # MP3 e comparacao.json gerados
-├── 02_Videos/
-│   └── V001_3_Tecnologias_Trabalho/
-│       ├── manifest.json        # Roteiro e configuração por cena
-│       ├── 02_Cenas/            # Vídeos de origem organizados por cena
-│       ├── _temporarios/        # Cache, legendas.ass e arquivos intermediários
-│       └── 06_Exportacao_Final/ # MP4 final
-├── LEIA_PRIMEIRO.txt
-└── README.md
-```
-
-Alguns caminhos podem variar conforme a versão local do projeto. A pasta `_temporarios/Antonio/` foi utilizada em testes anteriores e não deve ser confundida com a renderização atual de Brian.
-
-## 3. Evolução realizada
-
-### 3.1 Renderização e enquadramento
-
-- Motor Python com **FFmpeg/FFprobe** para processar cenas, concatenar vídeo/áudio e exportar MP4.
-- Saída vertical padrão **1080 × 1920**, com **24 fps** por padrão no comando do motor.
-- Modos de enquadramento `crop`, `blur` e `hybrid`.
-- Modo híbrido com fundo desfocado, imagem principal ampliada e suavização das bordas.
-- Zoom progressivo discreto, configurável globalmente, para reduzir a sensação de cena estática.
-- Indicador de progresso no terminal durante a renderização.
-
-### 3.2 Narração
-
-- Os testes iniciais utilizaram o serviço Edge TTS, com a voz `pt-BR-AntonioNeural`.
-- Foi tentada a voz Donato, mas o teste retornou erro de síntese (`NoAudioReceived`).
-- A narração principal passou a utilizar **ElevenLabs**, com voz masculina **Brian**.
-- A chave da API é lida localmente do arquivo `.env` (`ELEVENLABS_API_KEY`).
-- A síntese ElevenLabs usa o endpoint com **timestamps/alinhamento** para gerar áudio e os tempos das palavras.
-- O motor dispõe de cache de áudio por cena; a assinatura considera texto, provedor, voz, modelo, parâmetros de voz, velocidade e volume. Mudanças nesses itens devem invalidar o cache correspondente.
-
-### 3.3 Legendas
-
-- Legendas produzidas no formato **ASS**, com texto branco e fundo azul arredondado (`#123B70`).
-- Alinhamento dos blocos com os tempos de palavras retornados pela síntese.
-- Prevenção de sobreposição temporal entre blocos.
-- Divisão semântica para reduzir quebras inadequadas, como separar uma preposição de seu complemento ou misturar o final de uma frase com o começo de outra.
-- Remoção de **pontos finais apenas no texto exibido**, preservando a pontuação gramatical do roteiro enviado à ElevenLabs.
-- Parâmetros visuais configuráveis: tamanho da fonte, posição, limite de palavras, largura máxima e escala mínima.
-
-### 3.4 Testes e análise de áudio
-
-- Testes com vozes masculinas da ElevenLabs, incluindo **Brian, Daniel e Liam**.
-- Escolha de Brian para o padrão do projeto.
-- Comparação de velocidade: de **1,05×** para **1,15×**.
-- Conferências com **Whisper** (`--word_timestamps True`) e arquivo `legendas.ass` para identificar divergências, pausas e sobreposições.
-- Testes A/B com três construções de frase e diferentes valores de `stability`.
-- Testes adicionais de `stability` **0,50 / 0,55 / 0,58** com frases representativas do roteiro.
-- Decisão aprovada: **`stability: 0.55` como padrão global**, com exceções por trecho apenas quando justificadas e testadas.
-
-## 4. Configuração global aprovada
-
-Os valores abaixo correspondem ao `config_global.json` conferido:
-
-| Parâmetro | Valor |
+| Caminho | Conteúdo |
 |---|---|
-| Provedor | ElevenLabs |
-| Voz | Brian |
-| ID da voz | `nPczCjzI2devNBz1zQrb` |
-| Modelo | `eleven_multilingual_v2` |
-| Velocidade | **1,15×** |
-| Stability | **0,55** |
-| Similarity boost | **0,75** |
-| Pausa entre cenas | **0,40 s** |
-| Volume de narração | 1,0 |
-| Legendas | Ativadas |
-| Cor da faixa | `#123B70` |
-| Fonte | Arial, tamanho 62 |
-| Máximo de palavras por bloco | 7 |
-| Remover ponto final da legenda | Sim |
-| Divisão semântica | Sim |
-| Zoom progressivo | Ativado, máximo 1,025 (2,5%) |
-| Duração da rampa de zoom | 8 s |
+| Automacao/ | Motores, utilitários, configuração global e configurações de imagens e trilhas. |
+| Automacao/perfis/ | Sobrescritas JSON por nome de perfil. |
+| Automacao/biblioteca_musical/ | Catálogo e arquivos locais de trilhas. |
+| 02_Videos/ e 03_Videos_Biblicos/ | Projetos por canal. Cada projeto usa manifest.json e, conforme o fluxo, 02_Cenas/, 03_Audio/, _temporarios/ e 06_Exportacao_Final/. |
+| 01_Identidade_Visual/, Banco_Visual/ e Galeria_PIV001_Pixabay/ | Identidade e referências visuais, banco de mídia e galeria de candidatas. |
+| techmind_testes/ | Casos de teste do otimizador e relatório local. |
+| backup_antes_cadencia_global/ | Cópias históricas de código, configuração e manifest para consulta. |
 
-O valor `0.55` foi aprovado após testes comparativos; não significa que a entonação será idêntica em todos os textos.
+Os caches obsoletos de imagens das versões 1 a 5 foram arquivados na Área de Trabalho em TechMind_Wealth_Arquivo_Etapa_01/. O cache v6 e o histórico de imagens reprovadas permanecem em Automacao/_temporarios/.
 
-## 5. Como preparar o ambiente
+## Módulos Python
 
-### Requisitos
+| Módulo | Responsabilidade |
+|---|---|
+| configuracao.py | Carrega configuração e perfil, combina propriedades aninhadas e resolve canais e projetos com validação de caminhos. |
+| motor_video.py | Entrada de renderização, seleção de fluxo, narração ElevenLabs ou Edge TTS, montagem, legendas ASS e exportação. |
+| motor_musical.py | Montagem musical, enquadramento, textos ASS, transições e exportação. |
+| motor_capa.py | Extrai um quadro do MP4 final para capa.jpg. |
+| plano_visual.py | Planeja itens visuais por cena e distribui suas durações. |
+| sincronizador_musical.py | Detecta ataques da trilha e planeja pontos de corte quando a sincronização está ativa. |
+| motor_trilhas.py | Pesquisa e prepara trilhas, gerencia catálogo local e revisão de candidatas. |
+| motor_imagens.py | Pesquisa, pontua, registra e revisa imagens por cena, com o perfil selecionado. |
+| validador_visual.py | Calcula similaridade entre imagem e texto com CLIP. |
+| pesquisador_visual.py | Monta consultas e links de pesquisa visual. |
+| pixabay_visual.py e pexels_visual.py | Consultam os respectivos provedores e geram galerias de candidatas. |
+| automatico_visual.py | Fluxo experimental de seleção e download via Pixabay conforme o plano visual. |
+| baixador_visual.py | Prepara imagens de uma seleção para organizar nas cenas. |
+| baixador_clipes.py | Obtém clipes Pexels para as cenas do projeto. |
+| seletor_clipes.py | Analisa métricas técnicas dos clipes e grava um relatório para revisão. |
+| otimizador_roteiro.py | Apresenta sugestões locais, registra propostas e exporta manifest otimizado separado. |
+| teste_vozes.py, teste_prosodia.py e teste_t084_t100.py | Listagem ou amostras de voz e comparações de prosódia. Sínteses podem consumir créditos. |
+| analisador_desempenho copy.py | CLI auxiliar para registrar, resumir e exportar métricas de vídeo. |
+| techmind_testes/testar_otimizador.py | Executa casos do otimizador e grava o relatório de teste local. |
 
-- Windows com **PowerShell**.
-- Python com as dependências utilizadas pelos scripts.
-- **FFmpeg** e **FFprobe** disponíveis no `PATH`.
-- Acesso à API da ElevenLabs e créditos para síntese.
-- **Whisper** instalado para verificações opcionais.
+## Configuração e prioridades
 
-> O projeto não tem, nos arquivos examinados, um inventário de dependências suficiente para declarar uma instalação única e reproduzível. Antes de publicar instruções de instalação definitiva, conferir as dependências Python da versão local.
+Automacao/config_global.json fornece os valores base. Automacao/perfis/<perfil>.json sobrescreve as propriedades correspondentes de forma recursiva. Assim, um perfil pode alterar apenas capa.tempo_segundos ou capa.ativada e herdar o restante. Os perfis atuais são techmind_wealth e despertar_palavra.
 
-### Chave ElevenLabs
+No fluxo narrado, o manifest fornece dados por cena, inclusive enquadramento quando definido. Argumentos explícitos como --transicao-segundos substituem o padrão correspondente. No musical, para as propriedades concorrentes, a prioridade é o bloco musical explícito do manifest, o ajuste por vídeo e, por fim, a seção musical do perfil combinado com a base. Modos experimentais podem ajustar valores de execução. A resolução de projeto usa o nome da pasta, que pode diferir do ID "video" do manifest.
 
-Criar `Automacao/.env` com o conteúdo abaixo, substituindo o valor localmente:
+A capa usa o MP4 final e preserva suas dimensões. O padrão é 0,5 s e o arquivo fica em 06_Exportacao_Final/capa.jpg. Os testes de voz e os modos musicais de prévia de abertura, quantidade, deslocamento, teste combinado ou sem música pulam a extração. A miniatura selecionada no TikTok é uma etapa separada.
 
-```dotenv
-ELEVENLABS_API_KEY=SUA_CHAVE_PRIVADA
-```
+No motor musical, musical.fade_video_inicio_segundos controla o fade de entrada. Zero omite o filtro. Um valor positivo ativa o fade pelo tempo indicado. O perfil despertar_palavra usa zero. O fade de saída é aplicado separadamente.
 
-**Nunca enviar a chave para GitHub, commits, capturas de tela ou mensagens.** A permissão `Voices: Read` é necessária para listar vozes; `Text to Speech: Access` para sintetizar áudio.
+## Pesquisa visual e trilha
 
-## 6. Execução no PowerShell
+O motor de imagens aceita --perfil e mantém o alias legado --canal. Seu padrão é despertar_palavra. Priorize consultas em inglês e fotografias coerentes com a cena. O fluxo de Pixabay prefere a resolução original de 1080 × 1920 ou superior, com alternativa de 800 × 1280 e ampliação proporcional Lanczos quando aplicável. Preserve os identificadores, a origem e a resolução para revisão. Respeite o cache de 24 horas, os limites e os termos da API. Similaridade CLIP e seleção automática ajudam na triagem. A aprovação visual e a revisão de licenças de imagens e áudio são manuais.
 
-Na raiz do projeto:
+O musical usa o arquivo indicado na configuração do projeto, normalmente 03_Audio/trilha_sonora.mp3. Quando habilitado e com trilha, o sincronizador detecta ataques no áudio e planeja a troca de imagens dentro das janelas configuradas. Os ajustes experimentais de abertura, deslocamento, combinação e quantidade precisam de avaliação visual.
 
-```powershell
-cd "C:\Users\ricar\Desktop\TechMind_Wealth\Automacao"
-```
+## PowerShell
 
-### Renderizar V001
-
-```powershell
-python -u .\motor_video.py --video V001_3_Tecnologias_Trabalho
-```
-
-Saída esperada:
-
-```text
-02_Videos/V001_3_Tecnologias_Trabalho/06_Exportacao_Final/
-  TechMind_Wealth_V001_legendado_1080x1920.mp4
-```
-
-### Listar vozes ElevenLabs
+Execute na raiz do repositório. Verifique primeiro as ferramentas e a sintaxe dos argumentos.
 
 ```powershell
-python .\teste_vozes.py --listar
+python --version
+ffmpeg -version
+ffprobe -version
+python -B .\Automacao\motor_video.py --help
+python -B .\Automacao\motor_imagens.py --help
 ```
 
-### Gerar testes A/B de narração
+Renderização e preparação independentes:
 
 ```powershell
-python .\teste_prosodia.py
+python -B .\Automacao\motor_video.py --perfil techmind_wealth --video V001_3_Tecnologias_Trabalho
+python -B .\Automacao\motor_video.py --perfil despertar_palavra --video B003_O_Caminho_do_Perdao
+python -B .\Automacao\motor_imagens.py --perfil despertar_palavra --video B003_O_Caminho_do_Perdao
+python -B .\Automacao\baixador_clipes.py --perfil techmind_wealth --video V003_Profissoes_IA --cena 2
+python -B .\Automacao\seletor_clipes.py --perfil techmind_wealth --video V003_Profissoes_IA
+python -B .\Automacao\otimizador_roteiro.py --perfil techmind_wealth --video V001_3_Tecnologias_Trabalho
+python -B .\Automacao\motor_trilhas.py --perfil despertar_palavra --video B003_O_Caminho_do_Perdao --listar
 ```
 
-Os arquivos são gerados em `Automacao/amostras_prosodia/`, junto ao relatório `comparacao.json`. **Cada nova síntese pode consumir créditos da ElevenLabs.**
+O motor de trilhas também aceita o comando antigo sem --perfil. Nesse caso procura nos dois canais atuais e rejeita resultados ambíguos. O seletor preserva --raiz e --saida. Execute pesquisas e renderizações com os insumos locais e permissões correspondentes.
 
-Para testar uma frase sem modificar o `manifest.json`:
+## Ambiente, testes e credenciais
 
-```powershell
-python .\teste_prosodia.py --texto "Ao mesmo tempo, transforma as habilidades que as empresas exigem." --stability 0.50 0.55 0.58
-```
+- Use Python 3.10 ou posterior compatível com as dependências do fluxo, e FFmpeg e FFprobe no PATH. Para legendas ASS, use um FFmpeg com suporte a libass e as fontes configuradas.
+- Dependências Python por recurso: edge-tts e aiohttp para o motor de vídeo, Pillow para imagens, NumPy para sincronização, PyTorch e Transformers para CLIP. Whisper é opcional para conferir a transcrição. O primeiro carregamento do CLIP pode baixar o modelo.
+- Antes de testar um fluxo de ponta a ponta, confira a sintaxe Python com compile() em memória, carregue os JSON com a biblioteca padrão e verifique os comandos com --help. Use git diff --check para conferir o patch.
+- Valide os dois perfis, ausência de projeto, travessia e links externos. Confira as referências de cena nos manifests e o tamanho dos resultados com ffprobe. Para abertura, inspecione o quadro em 0 s com o filtro blackframe. Confira também áudio, legendas, assinatura, duração e a capa.
+- Os testes de voz com ElevenLabs podem consumir créditos. Separe resultados locais, simulados, chamadas reais de API e aprovação visual.
+- Use variáveis de ambiente como ELEVENLABS_API_KEY, PEXELS_API_KEY e PIXABAY_API_KEY. Use Automacao/.env apenas nos scripts que o leem. Nunca anexe esse arquivo, credenciais ou logs com valores secretos. Antes de compartilhar um diff ou pacote, revise arquivos não rastreados e regras de ignore.
 
-### Validar com Whisper
+## Estado das funcionalidades
 
-A partir da raiz `TechMind_Wealth`:
+| Estado | Funcionalidades |
+|---|---|
+| Implementadas | Perfis multicanal, renderização narrada e musical, sincronização configurável, controle do fade inicial, extração local da capa e utilitários de preparação. |
+| Experimentais | Modos musicais de comparação e otimização, classificação CLIP, seleção automática via Pixabay e relatórios técnicos como apoio à revisão. |
+| Pendentes de validação | Aprovação visual por vídeo, conferência das licenças para publicação e avaliação de APIs externas e modelos nos fluxos que os utilizam. |
 
-```powershell
-cd "C:\Users\ricar\Desktop\TechMind_Wealth"
-python -m whisper "02_Videos\V001_3_Tecnologias_Trabalho\06_Exportacao_Final\TechMind_Wealth_V001_legendado_1080x1920.mp4" --model small --language Portuguese --word_timestamps True --output_format json --output_dir "Automacao" --fp16 False
-```
+## Desenvolvimento e sincronização entre ChatGPT e Codex
 
-Comparar o JSON gerado com `02_Videos/V001_3_Tecnologias_Trabalho/_temporarios/legendas.ass`. O reconhecimento automático pode interpretar incorretamente pontuação e termos técnicos; ele não substitui a escuta.
+O AGENTS.md da raiz rege o projeto. Trabalhe em português brasileiro. Antes de editar, inspecione em modo somente leitura e apresente diagnóstico, arquivos, impactos e testes. Aguarde o fa explícito da proposta atual. Preserve as mudanças locais, os IDs de cenas, a identidade de cada perfil, as legendas, a assinatura e a sincronização aprovada. Alterações de escopo exigem nova proposta. Git, publicação e envio externo exigem autorização específica.
 
-## 7. Edição do roteiro e comportamento do cache
+Ao transferir o trabalho entre ChatGPT e Codex:
 
-O roteiro de cada cena fica em:
-
-```text
-02_Videos/V001_3_Tecnologias_Trabalho/manifest.json
-```
-
-Uma reformulação avaliada durante os testes foi:
-
-- Antes: `Ao mesmo tempo, transforma as habilidades exigidas pelas empresas.`
-- Alternativa: `Ao mesmo tempo, transforma as habilidades que as empresas exigem.`
-
-Essa é uma **alteração específica do V001**, não uma regra de substituição para todos os vídeos. O `manifest.json` local deve ser consultado para confirmar qual redação foi salva.
-
-O cache da implementação examinada calcula uma assinatura que inclui o texto e as configurações de síntese. Alterar o roteiro ou `stability` deve provocar nova geração do áudio da cena afetada, com novos tempos de legenda.
-
-## 8. Decisões de qualidade
-
-- Preservar a **voz Brian**, com velocidade **1,15×** e `stability` **0,55**.
-- Manter a pontuação correta no **roteiro narrado**; remover pontos finais somente das **legendas visuais**.
-- Não inserir vírgulas automaticamente em locais gramaticalmente inadequados para forçar pausas.
-- Preferir reformulações pontuais de frases, aprovadas após escuta A/B, em vez de alterar o motor inteiro para um problema isolado.
-- Não tratar tempos do Whisper como prova absoluta de entonação.
-- Manter a análise de pronúncia, pausas e sincronização como etapa de revisão antes da publicação.
-- As marcas-d'água de clipes de teste foram conscientemente deixadas para tratamento posterior. **Verificar as licenças e substituir materiais não autorizados antes de publicar.**
-
-## 9. Próxima melhoria planejada — ainda NÃO implementada
-
-### Otimizador linguístico de roteiro
-
-Foi aprovada a **proposta** de um módulo independente, `Automacao/otimizador_roteiro.py`, mas ele **não consta no `git status` informado** e não deve ser anunciado como implementado ou versionado até existir e ser testado.
-
-Escopo aprovado para a futura implementação:
-
-1. Examinar frases e identificar construções potencialmente pouco naturais para a narração.
-2. Sugerir reformulações sem alterar automaticamente o significado, os termos técnicos ou o `manifest.json` original.
-3. Registrar sugestões e exigir aprovação antes de usar outro texto na síntese.
-4. Permitir ativação/desativação global e manter o `motor_video.py` estável.
-5. Após aprovação, gerar novos tempos de palavras e reconstruir as legendas ASS.
-
-A solução global é o **mecanismo de revisão reutilizável**, não uma coleção de substituições fixas do vídeo piloto.
-
-## 10. Git e preparação do push
-
-No último `git status` compartilhado, a branch era `main`, atualizada em relação a `origin/main`, com modificações em:
-
-```text
-02_Videos/V001_3_Tecnologias_Trabalho/manifest.json
-Automacao/config_global.json
-Automacao/motor_video.py
-LEIA_PRIMEIRO.txt
-```
-
-Também estavam sem rastreamento `Automacao/teste_prosodia.py`, `Automacao/teste_vozes.py`, saídas do Whisper, `Automacao/amostras_prosodia/` e `backup_antes_cadencia_global/`.
-
-**Antes do push:**
-
-1. Copiar este `README.md` para a raiz do projeto.
-2. Conferir `git status` e `git diff`.
-3. Adicionar apenas código, configuração sem segredos, documentação e os manifests aprovados.
-4. Excluir `.env`, arquivos temporários, áudios de teste, resultados Whisper e backups do commit.
-5. Confirmar que o módulo `otimizador_roteiro.py` ainda é **planejado**, não implementado.
-
-Comandos de preparação, a executar **depois de revisar as alterações locais**:
-
-```powershell
-cd "C:\Users\ricar\Desktop\TechMind_Wealth"
-git status
-git add README.md LEIA_PRIMEIRO.txt Automacao/motor_video.py Automacao/config_global.json Automacao/teste_prosodia.py Automacao/teste_vozes.py 02_Videos/V001_3_Tecnologias_Trabalho/manifest.json
-git diff --cached --stat
-git diff --cached --check
-git status
-```
-
-Após verificar os arquivos staged e confirmar ausência de segredos:
-
-```powershell
-git commit -m "feat: integra ElevenLabs e aprimora narracao e legendas"
-git push origin main
-```
-
-O push **não foi executado por este README**.
-
----
-
-**Resumo:** o projeto possui um motor de renderização vertical com ElevenLabs, voz Brian aprovada, legendas ASS sincronizadas, tratamento semântico de blocos, zoom progressivo e ferramentas de comparação A/B. A otimização automática de redação é a próxima etapa, em modo de revisão e aprovação humana.
+1. No workspace, registre branch, commit de referência e estado com git status --short e git log -1 --oneline.
+2. Compartilhe apenas o contexto necessário, o diff revisado e os resultados reais dos testes. Inclua os nomes dos arquivos não rastreados pertinentes, pois o git diff padrão não os inclui. Remova credenciais e mídias do material compartilhado.
+3. No Codex, confirme o estado local, compare com a referência e proponha o escopo antes de aplicar alterações. Preserve mudanças do usuário.
+4. Registre o que foi aplicado, o que foi validado e o que ficou pendente. Ao retomar no ChatGPT, utilize esse registro. A transferência de contexto não grava alterações no workspace.

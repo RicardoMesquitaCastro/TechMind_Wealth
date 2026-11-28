@@ -1,6 +1,37 @@
 {
   "video": "B003_O_Caminho_do_Perdao",
   "modo": "musical",
+  "publicacao": {
+    "titulo": "O perdão de Deus abre caminho para um novo começo",
+    "descricao": "Guardar os próprios erros em silêncio pode pesar sobre o coração. Reconhecer nossas falhas, confessá-las diante de Deus e confiar em sua misericórdia é um caminho de restauração. Por meio da fé em Jesus Cristo, encontramos paz com Deus.",
+    "hashtags": [
+      "#Perdão",
+      "#Arrependimento",
+      "#Deus",
+      "#Jesus",
+      "#JesusCristo",
+      "#Fé",
+      "#EspíritoSanto",
+      "#Bíblia",
+      "#PalavraDeDeus",
+      "#DespertarPelaPalavra",
+      "#DespertarEspiritual",
+      "#Misericórdia",
+      "#Graça",
+      "#Restauração",
+      "#NovoComeço",
+      "#PazInterior",
+      "#Evangelho",
+      "#ReflexãoBíblica",
+      "#VidaComDeus",
+      "#AmorDeDeus",
+      "#Esperança",
+      "#Transformação",
+      "#Salmos",
+      "#Oração",
+      "#Cristianismo"
+    ]
+  },
   "musical": {
     "arquivo": "trilha_sonora.mp3",
     "inicio_segundos": 0

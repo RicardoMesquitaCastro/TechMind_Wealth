@@ -13,11 +13,14 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from motor_capa import gerar_capa
+from configuracao import carregar_configuracao, resolver_projeto
+from publicacao import resolver_nome_final
+
 import edge_tts
 from aiohttp import ClientError
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
 
 def show_progress(done, total, stage):
     """Exibe progresso por etapas concluidas, sem estimar tempo de rede."""
@@ -564,13 +567,6 @@ def make_voice(scene, index, audio_cfg, temp):
     return output, words, duration
 
 
-def merge_config(base, override):
-    result = dict(base)
-    for key, value in override.items():
-        result[key] = merge_config(result[key], value) if isinstance(value, dict) and isinstance(result.get(key), dict) else value
-    return result
-
-
 def media_input(source, fps):
     if source.suffix.lower() in ('.jpg', '.jpeg', '.png'):
         return ['-loop', '1', '-framerate', str(fps), '-i', source]
@@ -597,15 +593,11 @@ def main():
         raise SystemExit('FFmpeg nao encontrado no PATH.')
     if args.width <= 0 or args.fps <= 0 or args.width % 2 or (args.width * 16 // 9) % 2:
         raise SystemExit('Largura deve ser par.')
-    global_cfg = json.loads((HERE / 'config_global.json').read_text(encoding='utf-8-sig'))
-    if not re.fullmatch(r'[a-zA-Z0-9_-]+', args.perfil):
-        parser.error('Nome de perfil invalido')
-    profile_path = HERE / 'perfis' / (args.perfil + '.json')
-    if profile_path.is_file():
-        global_cfg = merge_config(global_cfg, json.loads(profile_path.read_text(encoding='utf-8-sig')))
-    elif args.perfil != 'techmind_wealth':
-        parser.error(f'Perfil nao encontrado: {profile_path}')
-    project = ROOT / global_cfg.get('canal', {}).get('diretorio', '02_Videos') / args.video
+    try:
+        global_cfg = carregar_configuracao(args.perfil)
+        project = resolver_projeto(args.perfil, args.video, cfg=global_cfg)
+    except (ValueError, FileNotFoundError) as exc:
+        parser.error(str(exc))
     manifest = json.loads((project / 'manifest.json').read_text(encoding='utf-8-sig'))
     if args.transicao_segundos is None:
         args.transicao_segundos = float(global_cfg.get('transicoes', {}).get('duracao_segundos', 0.20))
@@ -880,6 +872,8 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
         suffix += f'_transicao_{round(args.transicao_segundos * 1000):03d}ms'
     target = dest / (f'{global_cfg.get("canal", {}).get("prefixo", "TechMind_Wealth")}_{manifest.get("video", args.video)}_'
                      f'{"legendado" if subtitles_enabled else "narrado"}_{w}x{h}{suffix}.mp4')
+    if not nome_teste:
+        target = resolver_nome_final(dest, manifest, target)
     video_filter = ['-vf', 'ass=legendas.ass'] if subtitles_enabled else []
     run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y',
          '-i', joined_video, '-i', joined_audio,
@@ -889,6 +883,8 @@ def render_video(args, project, manifest, global_cfg, nome_teste=None):
          '-c:a', 'aac', '-b:a', '192k',
          '-t', str(elapsed),
          '-movflags', '+faststart', target], cwd=temp if subtitles_enabled else HERE)
+    if not nome_teste:
+        gerar_capa(target, global_cfg)
     completed_steps += 1
     show_progress(completed_steps, total_steps, 'Exportacao final concluida')
     print('VIDEO GERADO:', target)
