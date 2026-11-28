@@ -1,4 +1,7 @@
 {
+  "producao_modular": {
+    "duracao_curto_segundos": 11
+  },
   "capa": {
     "ativada": false,
     "tempo_segundos": 0.5

@@ -588,7 +588,18 @@ def main():
     parser.add_argument('--transicao-segundos', type=float, default=None,
                         help='Sobrescreve a duracao global da dissolucao (0 = corte direto). Padrao: config_global.json.')
     parser.add_argument('--sem-musica', action='store_true', help='Previa silenciosa do modo musical.')
+    parser.add_argument(
+        '--producao',
+        choices=('curtos', 'completo', 'ambos'),
+        default=None
+    )
+    parser.add_argument('--cena', type=int, default=None)
     args = parser.parse_args()
+
+    producao_explicita = args.producao is not None
+
+    if args.producao is None:
+        args.producao = 'completo'
     if not shutil.which('ffmpeg') or not shutil.which('ffprobe'):
         raise SystemExit('FFmpeg nao encontrado no PATH.')
     if args.width <= 0 or args.fps <= 0 or args.width % 2 or (args.width * 16 // 9) % 2:
@@ -603,9 +614,21 @@ def main():
         args.transicao_segundos = float(global_cfg.get('transicoes', {}).get('duracao_segundos', 0.20))
     if not 0.0 <= args.transicao_segundos <= 1.0:
         parser.error('--transicao-segundos deve estar entre 0 e 1.0')
+    if args.cena is not None and args.producao != 'curtos':
+        parser.error('--cena requer --producao curtos')
+    if args.producao != 'completo' and manifest.get('modo') != 'musical':
+        parser.error('Producao de curtos requer manifesto musical')
     if manifest.get('modo') == 'musical':
-        from motor_musical import render_musical
-        render_musical(args, project, manifest, global_cfg, scene_sources)
+        from motor_musical import produzir_musical, render_musical
+
+        if args.producao == 'completo' and not producao_explicita:
+            render_musical(args, project, manifest, global_cfg, scene_sources)
+        else:
+            if args.sem_musica:
+                parser.error('--sem-musica e uma previa legada; omita --producao')
+            if args.cena is not None and not 1 <= args.cena <= len(manifest['cenas']):
+                parser.error('--cena fora dos limites do manifesto')
+            produzir_musical(args, project, manifest, global_cfg, scene_sources)
         return
     if args.elevenlabs_voz:
         global_cfg['audio']['provedor'] = 'elevenlabs'

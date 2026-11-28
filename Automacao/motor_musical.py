@@ -1,5 +1,7 @@
 """Modo musical reutilizavel, sem chamadas de narracao."""
 import subprocess, math, os, json
+from tempfile import TemporaryDirectory
+from time import perf_counter
 from pathlib import Path
 from motor_capa import gerar_capa
 from plano_visual import plano, duracoes_visuais
@@ -9,11 +11,76 @@ from estetica_biblica import destacar_divindades
 def ff(*args, cwd=None):
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-filter_complex_threads','1',*map(str,args)],check=True,cwd=cwd)
 
-def render_musical(args, project, manifest, cfg, scene_sources):
+def produzir_musical(args, project, manifest, cfg, scene_sources):
+    cenas = manifest['cenas']
+    if not cenas:
+        raise ValueError('O manifesto musical nao possui cenas')
+    _validar_producao_modular(args)
+
+    jobs = []
+    if args.producao in ('curtos', 'ambos'):
+        indices = [args.cena - 1] if args.cena is not None else range(len(cenas))
+        jobs.extend((i, f'Curto {i + 1:02}') for i in indices)
+    if args.producao in ('completo', 'ambos'):
+        jobs.append((None, 'Video completo'))
+
+    cfg_producao = {**cfg, 'capa': {**cfg.get('capa', {}), 'ativada': False}}
+    args = type(args)(**vars(args), producao_modular=True)
+    tema = manifest.get('video', args.video)
+    start = perf_counter()
+    concluidos = []
+    print(f'{tema} | {len(jobs)} video(s)', flush=True)
+    for numero, (indice, nome) in enumerate(jobs, 1):
+        prefixo = f'[{numero}/{len(jobs)}] {nome}'
+        print(f'{prefixo} | iniciando', flush=True)
+        try:
+            caminho = render_musical(
+                args, project, manifest, cfg_producao, scene_sources, cena_curta=indice
+            )
+        except Exception:
+            print(f'\U0001f534 ATENCAO - ERRO NA EXECUCAO | {tema} | {prefixo} | '
+                  f'{len(concluidos)} concluido(s) em {perf_counter() - start:.1f}s', flush=True)
+            for concluido in concluidos:
+                print(concluido, flush=True)
+            raise
+        concluidos.append(caminho)
+        print(f'{prefixo} | concluido | {caminho} | {numero / len(jobs):.0%}', flush=True)
+
+    print(f'100% | PRODUCAO CONCLUIDA | {perf_counter() - start:.1f}s', flush=True)
+    return concluidos
+
+
+def _validar_producao_modular(args):
+    experimentos = (
+        'MOTOR_MUSICAL_TESTE_COMBINADO', 'MOTOR_MUSICAL_TESTE_QUANTIDADE',
+        'MOTOR_MUSICAL_TESTE_ABERTURA', 'MOTOR_MUSICAL_TESTE_DESLOCAMENTO',
+    )
+    opcoes = ('MOTOR_MUSICAL_AUTO_QUANTIDADE', 'MOTOR_MUSICAL_VIDEO_COMPLETO',
+              'MOTOR_MUSICAL_OTIMIZAR')
+    if (args.sem_musica or any(os.environ.get(nome) for nome in experimentos)
+            or any(os.environ.get(nome) == '1' for nome in opcoes)):
+        raise ValueError('Producao modular incompativel com previas e experimentos musicais')
+
+
+def render_musical(
+    args, project, manifest, cfg, scene_sources,
+    *, cena_curta=None
+):
+    if cena_curta is not None:
+        if type(cena_curta) is not int or not 0 <= cena_curta < len(manifest['cenas']):
+            raise ValueError('Indice original da cena fora dos limites')
+        _validar_producao_modular(args)
+    with TemporaryDirectory(prefix='techmind_musical_') as temp:
+        return _render_musical(args, project, manifest, cfg, scene_sources, Path(temp), cena_curta)
+
+
+def _render_musical(args, project, manifest, cfg, scene_sources, temp, cena_curta):
     w,fps=args.width,args.fps
     h=w*16//9
-    temp=project/'_temporarios'/'musical'; temp.mkdir(parents=True,exist_ok=True)
-    dest=project/'06_Exportacao_Final'; dest.mkdir(exist_ok=True)
+    dest=project/'06_Exportacao_Final'
+    if cena_curta is not None:
+        dest = dest / 'curtos'
+    dest.mkdir(parents=True, exist_ok=True)
     settings={**cfg.get('musical',{}),**manifest.get('musical',{})}
     settings={**settings,**settings.get('ajustes_por_video',{}).get(manifest.get('video',args.video),{}),**manifest.get('musical',{})}
     # A abertura normal segue o ritmo musical, sem alvo fixo herdado.
@@ -27,6 +94,16 @@ def render_musical(args, project, manifest, cfg, scene_sources):
     if completo and not combinado: raise ValueError("Video completo requer teste combinado A-E")
     if combinado and combinado not in ("A","B","C","D","E"): raise ValueError("Teste combinado deve ser A-E")
     items,groups=plano(manifest,settings)
+    if cena_curta is not None:
+        segundos = cfg.get('producao_modular', {}).get('duracao_curto_segundos', 11)
+        if (type(segundos) not in (int, float) or not math.isfinite(segundos)
+                or segundos <= 0):
+            raise ValueError('duracao_curto_segundos deve ser numerica, finita e positiva')
+        scenes = [scenes[cena_curta]]
+        frames = [round(segundos * fps)]
+        groups = [groups[cena_curta]]
+        # Cortes absolutos do completo podem ser incompativeis com a nova duracao.
+        settings.pop('transicoes_por_cena', None)
     if combinado in ("B","C","D"):
         anterior=len(groups[0])
         extra=2 if combinado=="D" else 1
@@ -44,12 +121,14 @@ def render_musical(args, project, manifest, cfg, scene_sources):
     overlap=round(float(settings.get('transicao_visual_segundos',args.transicao_segundos))*fps) if multi else round(args.transicao_segundos*fps)
     variant=os.environ.get("MOTOR_MUSICAL_VARIANTE", "B").upper()
     if variant not in ("A","B"): raise ValueError("Variante deve ser A ou B")
-    if multi and settings.get("sincronizar_imagens_com_musica"): overlap=0 if variant=="A" else overlap
+    if cena_curta is None and multi and settings.get("sincronizar_imagens_com_musica"): overlap=0 if variant=="A" else overlap
     if not scenes or any(n<=overlap for n in frames): raise ValueError('Duracao de cena invalida')
     total=(sum(frames)-(0 if multi else overlap*(len(frames)-1)))/fps
-    music=(project/'03_Audio'/settings.get('arquivo','trilha_sonora.mp3')).resolve()
-    if not music.is_relative_to((project/'03_Audio').resolve()): raise ValueError('Caminho de audio invalido')
-    if not args.sem_musica and not music.is_file(): raise FileNotFoundError(music)
+    music = None
+    if cena_curta is None:
+        music=(project/'03_Audio'/settings.get('arquivo','trilha_sonora.mp3')).resolve()
+        if not music.is_relative_to((project/'03_Audio').resolve()): raise ValueError('Caminho de audio invalido')
+        if not args.sem_musica and not music.is_file(): raise FileNotFoundError(music)
     zoom=float(cfg.get('movimento_visual',{}).get('zoom_maximo',1.025))
     if not cfg.get('movimento_visual',{}).get('ativado',True): zoom=1
     framing=settings.get('enquadramento', 'legado')
@@ -104,7 +183,7 @@ def render_musical(args, project, manifest, cfg, scene_sources):
         otimizar=True
     ranking=[]
     visual=[]; report=[]
-    if multi and settings.get('sincronizar_imagens_com_musica') and not args.sem_musica:
+    if cena_curta is None and multi and settings.get('sincronizar_imagens_com_musica') and not args.sem_musica:
         from sincronizador_musical import ataques, planejar
         base=float(settings.get('inicio_segundos',0))
         def avaliar(delta):
@@ -171,7 +250,8 @@ def render_musical(args, project, manifest, cfg, scene_sources):
         for r,e in zip(report,edges[1:-1]): r['inicio_visual']=e/fps; r['centro_visual']=(e+overlap/2)/fps
     else:
         for scene_index,(group,n) in enumerate(zip(groups,frames)):
-            counts=duracoes_visuais(n,len(group),fps,settings,scene_index,overlap)
+            indice_original = scene_index if cena_curta is None else cena_curta
+            counts=duracoes_visuais(n,len(group),fps,settings,indice_original,overlap)
             visual.extend((i,items[i],count) for i,count in zip(group,counts))
     if preview or quantidade or deslocamento or (combinado and not completo):
         limite=round((12 if combinado else 8)*fps); restante=limite; trecho=[]
@@ -216,7 +296,12 @@ def render_musical(args, project, manifest, cfg, scene_sources):
             alpha=f'255*min({ax},{ay})'
             graph=graph.replace('setsar=1[fg];',f"setsar=1,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='{alpha}'[fg];")
         ff('-i',sources[0],'-filter_complex',graph,'-frames:v',n,'-an','-c:v','libx264','-threads','2','-preset','veryfast','-crf','22',out)
-        print(f'[{i}/{len(visual)}] Imagem pronta',flush=True)
+        percentual_imagens = 100 * i / len(visual)
+        print(
+            f'[{i}/{len(visual)}] Imagem pronta | '
+            f'Preparacao visual: {percentual_imagens:.0f}%',
+            flush=True
+        )
     def stamp(t):
         cs=round(t*100); return f'{cs//360000}:{cs//6000%60:02}:{cs//100%60:02}.{cs%100:02}'
     ass='[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Texto,Arial,55,&H00FFFFFF,&H00FFFFFF,&H00213349,&H00213349,-1,0,0,0,100,100,0,0,3,12,0,2,90,90,240,1\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
@@ -242,8 +327,8 @@ def render_musical(args, project, manifest, cfg, scene_sources):
     for idx,(s,n) in enumerate(zip(scenes,frames)):
         def clean(t):
             return t.replace(chr(92),'').replace('{','').replace('}','').replace('\n',r'\N')
-        start=elapsed if multi else elapsed+.5
-        end=elapsed+n/fps if multi else elapsed+n/fps-.5
+        start=elapsed if multi or cena_curta is not None else elapsed+.5
+        end=elapsed+n/fps if multi or cena_curta is not None else elapsed+n/fps-.5
         def event(text, begin, finish):
             return f'Dialogue: 0,{stamp(begin)},{stamp(finish)},Texto,,0,0,0,,'+r'{\fad(300,300)}'+sombra()+text+'\n'
         if s.get('pergunta_abertura'):
@@ -415,6 +500,59 @@ def render_musical(args, project, manifest, cfg, scene_sources):
     fade_inicio = float(settings.get("fade_video_inicio_segundos", 0.5))
     fade_inicio_filtro = f",fade=t=in:d={fade_inicio}" if fade_inicio > 0 else ""
     filters.append(f'[{last}]ass=textos.ass{fade_inicio_filtro},fade=t=out:st={max(0,total-1)}:d=1,format=yuv420p[out]')
+    if cena_curta is not None:
+        fallback = dest / f'Cena_{cena_curta + 1:02}.mp4'
+        target = resolver_nome_final(dest, scenes[0], fallback, proteger_original=True)
+        with TemporaryDirectory(prefix='exportacao_', dir=dest) as scratch:
+            staged = Path(scratch) / target.name
+            print('Codificacao FFmpeg iniciada', flush=True)
+            ff(
+                *inputs,
+                '-filter_complex', ';'.join(filters),
+                '-map', '[out]',
+                '-an',
+                '-t', total,
+                '-c:v', 'libx264',
+                '-threads', '2',
+                '-preset', 'veryfast',
+                '-crf', '22',
+                '-movflags', '+faststart',
+                staged,
+                cwd=temp
+            )
+            if not staged.is_file() or not staged.stat().st_size:
+                raise RuntimeError('FFmpeg nao gerou o MP4 curto')
+            os.link(staged, target)
+        return target
+
+    proteger = getattr(args, 'producao_modular', False)
+    if proteger:
+        with TemporaryDirectory(prefix='exportacao_', dir=dest) as scratch:
+            return _exportar_completo(
+                args, cfg, manifest, settings, temp, dest, Path(scratch), clips,
+                inputs, filters, music, total, w, h, multi, report, variant,
+                framing, suavizacao, estetica, quantidade, preview, deslocamento,
+                combinado, completo, otimizar, automatico, groups, extra if automatico else None,
+                score if automatico else None, delta if automatico else None,
+                descartados, ranking
+            )
+    return _exportar_completo(
+        args, cfg, manifest, settings, temp, dest, dest, clips,
+        inputs, filters, music, total, w, h, multi, report, variant,
+        framing, suavizacao, estetica, quantidade, preview, deslocamento,
+        combinado, completo, otimizar, automatico, groups, extra if automatico else None,
+        score if automatico else None, delta if automatico else None,
+        descartados, ranking
+    )
+
+
+def _exportar_completo(
+    args, cfg, manifest, settings, temp, dest, output_dir, clips,
+    inputs, filters, music, total, w, h, multi, report, variant, framing,
+    suavizacao, estetica, quantidade, preview, deslocamento, combinado,
+    completo, otimizar, automatico, groups, extra, score, delta, descartados, ranking
+):
+    proteger = output_dir != dest
     audio=['-f','lavfi','-i','anullsrc=r=48000:cl=stereo'] if args.sem_musica else ['-stream_loop','-1','-ss',str(settings.get('inicio_segundos',0)),'-i',music]
     target=dest/f'{cfg.get("canal",{}).get("prefixo","Video")}_{manifest.get("video",args.video)}_musical_{w}x{h}{"_sem_musica" if args.sem_musica else ""}.mp4'
     if multi and settings.get('sincronizar_imagens_com_musica'):
@@ -432,12 +570,28 @@ def render_musical(args, project, manifest, cfg, scene_sources):
             elif not combinado: target=target.with_name(target.stem+"_OTIMIZADO"+target.suffix)
             target.with_name(target.stem+"_ranking.json").write_text(json.dumps(sorted(ranking,key=lambda r:r['pontuacao']),indent=2),encoding='utf-8')
         if not (preview or quantidade or deslocamento or combinado or args.sem_musica or otimizar):
-            target = resolver_nome_final(dest, manifest, target)
-        target.with_suffix('.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+            target = resolver_nome_final(dest, manifest, target, proteger_original=proteger)
+        (output_dir / target.name).with_suffix('.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
     if not (multi and settings.get('sincronizar_imagens_com_musica')):
         if not (preview or quantidade or deslocamento or combinado or args.sem_musica or otimizar):
-            target = resolver_nome_final(dest, manifest, target)
-    ff(*inputs,*audio,'-filter_complex',';'.join(filters),'-map','[out]','-map',f'{len(clips)}:a:0','-af',f'volume={settings.get("volume",0.85)},afade=t=in:d={float(settings.get("fade_audio_inicio_segundos",2))},afade=t=out:st={max(0,total-3)}:d=3','-t',min(12,total) if combinado and not completo else min(8,total) if (preview or quantidade or deslocamento) else total,'-c:v','libx264','-threads','2','-preset','veryfast','-crf','22','-c:a','aac','-b:a','192k','-movflags','+faststart',target,cwd=temp)
-    if not (preview or quantidade or deslocamento or combinado or args.sem_musica):
+            target = resolver_nome_final(dest, manifest, target, proteger_original=proteger)
+    print('Codificacao FFmpeg iniciada', flush=True)
+    ff(*inputs,*audio,'-filter_complex',';'.join(filters),'-map','[out]','-map',f'{len(clips)}:a:0','-af',f'volume={settings.get("volume",0.85)},afade=t=in:d={float(settings.get("fade_audio_inicio_segundos",2))},afade=t=out:st={max(0,total-3)}:d=3','-t',min(12,total) if combinado and not completo else min(8,total) if (preview or quantidade or deslocamento) else total,'-c:v','libx264','-threads','2','-preset','veryfast','-crf','22','-c:a','aac','-b:a','192k','-movflags','+faststart',output_dir / target.name,cwd=temp)
+    if proteger:
+        staged = output_dir / target.name
+        if not staged.is_file() or not staged.stat().st_size:
+            raise RuntimeError('FFmpeg nao gerou o MP4 completo')
+        staged_report = staged.with_suffix('.json')
+        final_report = target.with_suffix('.json')
+        if staged_report.is_file():
+            os.link(staged_report, final_report)
+        try:
+            os.link(staged, target)
+        except OSError:
+            if staged_report.is_file():
+                final_report.unlink()
+            raise
+    elif not (preview or quantidade or deslocamento or combinado or args.sem_musica):
         gerar_capa(target, cfg)
     print('VIDEO GERADO:',target,flush=True)
+    return target

@@ -82,6 +82,29 @@ python -B .\Automacao\motor_trilhas.py --perfil despertar_palavra --video B003_O
 
 O motor de trilhas também aceita o comando antigo sem --perfil. Nesse caso procura nos dois canais atuais e rejeita resultados ambíguos. O seletor preserva --raiz e --saida. Execute pesquisas e renderizações com os insumos locais e permissões correspondentes.
 
+### Produção modular no modo musical
+
+Use um tema musical já preparado com imagens e, para o completo, a trilha definida no manifesto.
+
+```powershell
+python -u Automacao/motor_video.py --perfil despertar_palavra --video B004_O_Despertar_Espiritual --producao ambos
+python -u Automacao/motor_video.py --perfil despertar_palavra --video B004_O_Despertar_Espiritual --producao curtos
+python -u Automacao/motor_video.py --perfil despertar_palavra --video B004_O_Despertar_Espiritual --producao completo
+python -u Automacao/motor_video.py --perfil despertar_palavra --video B004_O_Despertar_Espiritual --producao curtos --cena 3
+```
+
+A opção ambos exporta os curtos e depois o completo, sequencialmente. Cada curto usa as
+imagens da cena original, dura 11 segundos por padrão e sai sem fluxo de áudio em
+06_Exportacao_Final/curtos. Ajuste producao_modular.duracao_curto_segundos na
+configuração efetiva. Publicação individual opcional fica em cenas[].publicacao.
+O completo usa os tempos e a trilha do manifesto e fica em 06_Exportacao_Final.
+A produção inicia o próximo vídeo automaticamente, sem confirmações intermediárias.
+O percentual de preparação visual indica imagens prontas para o vídeo atual.
+O progresso geral indica os vídeos concluídos na sequência. A codificação FFmpeg
+é anunciada separadamente e não recebe estimativa percentual.
+A produção para na primeira falha e preserva os vídeos concluídos. Sem --producao,
+continua disponível a execução legada, inclusive a prévia --sem-musica.
+
 ## Ambiente, testes e credenciais
 
 - Use Python 3.10 ou posterior compatível com as dependências do fluxo, e FFmpeg e FFprobe no PATH. Para legendas ASS, use um FFmpeg com suporte a libass e as fontes configuradas.

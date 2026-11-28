@@ -37,12 +37,14 @@ def sanitizar_titulo(titulo):
     return titulo
 
 
-def resolver_nome_final(dest, manifest, original):
+def resolver_nome_final(dest, manifest, original, *, proteger_original=False):
     publicacao = obter_publicacao(manifest)
     titulo = sanitizar_titulo(publicacao["titulo"])
 
     if not titulo:
-        return original
+        if not proteger_original:
+            return original
+        titulo = Path(original).stem
 
     dest = Path(dest)
     candidato = dest / f"{titulo}.mp4"

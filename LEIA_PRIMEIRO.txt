@@ -16,6 +16,16 @@ TECHMIND WEALTH E DESPERTAR PELA PALAVRA
    bíblico, o fade de entrada está em zero. Revise as licenças antes
    de publicar.
 
+No modo musical, use --producao ambos para gerar as cenas e depois o completo.
+Use --producao curtos para somente os curtos e acrescente --cena N para uma
+cena. Cada curto sai sem faixa de áudio em 06_Exportacao_Final/curtos.
+O padrão de 11 segundos é ajustável em producao_modular.duracao_curto_segundos.
+O completo preserva a trilha e tempos do manifesto em 06_Exportacao_Final.
+A sequência segue automaticamente, sem confirmações entre vídeos.
+A preparação visual mede imagens prontas no vídeo atual. O progresso geral
+mede vídeos concluídos. A codificação FFmpeg é anunciada sem percentual.
+A primeira falha encerra a sequência e preserva as exportações concluídas.
+
 A configuração base fica em Automacao\config_global.json. Os arquivos
 em Automacao\perfis sobrescrevem os campos por canal. A obtenção de
 mídia é uma etapa separada da renderização. Consulte o README.md para
